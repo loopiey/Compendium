@@ -1,0 +1,216 @@
+-- Read-only access to QuestieDB (items, NPCs, objects, quests). Never writes to QuestieDB or Questie's saved data.
+-- Field names come from QuestieDB's public schema (contract 4); every read goes through Entity.Get / GetAll.
+local _, ns = ...
+
+local D = {}
+ns.Data = D
+
+local CONTRACT = 4
+local Q                       -- LibQuestieDB
+local DB = {}                 -- kind -> entity
+D.KINDS = { "item", "npc", "object", "quest" }
+
+function D.Init()
+  Q = _G.LibQuestieDB
+  if not Q or not Q.RequireContract then return false, "QuestieDB is not loaded." end
+  local ok, msg = Q.RequireContract(CONTRACT)
+  if not ok then return false, msg end
+  DB.item, DB.npc, DB.object, DB.quest = Q.Item, Q.Npc, Q.Object, Q.Quest
+  if not (DB.item and DB.npc and DB.object and DB.quest) then return false, "QuestieDB has no entity tables." end
+  D.ready = true
+  local meta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+  D.questieVersion = meta(Q.addonName or "QuestieDB", "Version")
+  return true
+end
+
+function D.Entity(kind) return DB[kind] end
+
+function D.Exists(kind, id)
+  local e = DB[kind]
+  return e and type(id) == "number" and e.Exists(id) or false
+end
+
+function D.Get(kind, id, field)
+  local e = DB[kind]
+  if not e or type(id) ~= "number" then return nil end
+  return e.Get(id, field)
+end
+
+function D.Name(kind, id)
+  local name = D.Get(kind, id, "name")
+  if kind == "item" and (type(name) ~= "string" or name == "") then
+    name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id) or ns.Util.GetItemInfo(id)
+  end
+  if type(name) ~= "string" or name == "" then return nil end
+  return name
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Zones
+---------------------------------------------------------------------------------------------------------------------
+local zoneNames = {}
+local dungeonByArea
+
+local function dungeonName(areaId)
+  if not dungeonByArea then
+    dungeonByArea = {}
+    local zdb = Q and Q.Support and Q.Support.Get and Q.Support.Get("ZoneDB")
+    local dungeons = zdb and zdb.private and zdb.private.dungeons
+    if type(dungeons) == "table" then
+      for id, entry in pairs(dungeons) do
+        if type(entry) == "table" and type(entry[1]) == "string" then
+          dungeonByArea[id] = entry[1]
+          if type(entry[2]) == "table" then
+            for _, alt in ipairs(entry[2]) do dungeonByArea[alt] = entry[1] end
+          end
+        end
+      end
+    end
+  end
+  return dungeonByArea[areaId]
+end
+
+function D.ZoneName(areaId)
+  if type(areaId) ~= "number" or areaId <= 0 then return nil end
+  local name = zoneNames[areaId]
+  if name == nil then
+    name = (C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(areaId)) or dungeonName(areaId) or false
+    if name == "" then name = false end
+    zoneNames[areaId] = name
+  end
+  return name or nil
+end
+
+-- spawns {[areaId] = {{x, y}, ...}} -> { {area, name, count, x, y}, ... } most spawns first
+function D.SpawnZones(spawns)
+  local out = {}
+  if type(spawns) ~= "table" then return out end
+  for area, list in pairs(spawns) do
+    if type(list) == "table" then
+      local count, x, y = 0, nil, nil
+      for _, c in ipairs(list) do
+        if type(c) == "table" and type(c[1]) == "number" and c[1] >= 0 then
+          count = count + 1
+          if not x then x, y = c[1], c[2] end
+        end
+      end
+      out[#out + 1] = { area = area, name = D.ZoneName(area), count = count, x = x, y = y }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.count ~= b.count then return a.count > b.count end
+    return (a.name or "") < (b.name or "")
+  end)
+  return out
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- NPCs
+---------------------------------------------------------------------------------------------------------------------
+local RANKS = { [1] = "Elite", [2] = "Rare Elite", [3] = "Boss", [4] = "Rare" }
+
+local NPC_FIELDS = { "name", "minLevel", "maxLevel", "rank", "zoneID", "friendlyToFaction", "subName", "npcFlags" }
+function D.Npc(id)
+  local v = DB.npc and DB.npc.GetAll(id, NPC_FIELDS)
+  if not v then return nil end
+  return {
+    id = id, name = v[1], minLevel = v[2], maxLevel = v[3], rank = v[4], zoneID = v[5],
+    friendly = v[6], subName = v[7], flags = v[8],
+  }
+end
+
+function D.LevelText(minL, maxL, rank)
+  local s
+  if type(minL) == "number" and minL > 0 then
+    s = (type(maxL) == "number" and maxL > minL) and ("Lvl %d-%d"):format(minL, maxL) or ("Lvl %d"):format(minL)
+  end
+  local r = rank and RANKS[rank]
+  if r then s = s and (s .. " " .. r) or r end
+  return s
+end
+
+function D.FactionText(friendly)
+  if friendly == "AH" then return "Friendly" end
+  if friendly == "A" then return "Alliance" end
+  if friendly == "H" then return "Horde" end
+  return "Hostile"
+end
+
+function D.IsVendor(flags)
+  local f = Q and Q.Enum and Q.Enum.npcFlags
+  local bit = f and f.VENDOR
+  if type(flags) ~= "number" or not bit then return false end
+  return math.floor(flags / bit) % 2 == 1
+end
+
+-- The main zone of an NPC or object: its zoneID, else the zone with most spawns.
+function D.MainZone(kind, id)
+  local z = D.Get(kind, id, "zoneID")
+  if type(z) == "number" and z > 0 and D.ZoneName(z) then return z, D.ZoneName(z) end
+  local zones = D.SpawnZones(D.Get(kind, id, "spawns"))
+  if zones[1] then return zones[1].area, zones[1].name end
+  return nil
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Items
+---------------------------------------------------------------------------------------------------------------------
+local ITEM_FIELDS = { "npcDrops", "objectDrops", "itemDrops", "startQuest", "questRewards", "vendors", "relatedQuests",
+  "teachesSpell", "itemLevel", "requiredLevel", "class", "subClass" }
+
+function D.Item(id)
+  local v = DB.item and DB.item.GetAll(id, ITEM_FIELDS)
+  local info = { id = id, name = D.Name("item", id) }
+  if v then
+    info.npcDrops, info.objectDrops, info.itemDrops = v[1], v[2], v[3]
+    info.startQuest, info.questRewards, info.vendors, info.relatedQuests = v[4], v[5], v[6], v[7]
+    info.teachesSpell, info.itemLevel, info.requiredLevel, info.class, info.subClass = v[8], v[9], v[10], v[11], v[12]
+    info.known = true
+  end
+  return info
+end
+
+-- Drop chances where QuestieDB carries them (Wowhead data for quest items), decoded once on first use.
+local dropRates
+function D.DropRate(itemId, npcId)
+  if dropRates == nil then
+    dropRates = false
+    local mod = Q and Q.Support and Q.Support.Get and Q.Support.Get("QuestieClassicItemDrops")
+    local src = mod and mod.wowheadData
+    if type(src) == "string" then
+      local fn = loadstring(src)
+      local ok, t = pcall(fn or error)
+      if ok and type(t) == "table" then dropRates = t end
+    elseif type(src) == "table" then
+      dropRates = src
+    end
+  end
+  local t = dropRates and dropRates[itemId]
+  local r = t and t[npcId]
+  if type(r) == "number" and r > 0 then return r end
+  return nil
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Objects and quests
+---------------------------------------------------------------------------------------------------------------------
+function D.Object(id)
+  if not D.Exists("object", id) then return nil end
+  return { id = id, name = D.Name("object", id), zoneID = D.Get("object", id, "zoneID") }
+end
+
+local QUEST_FIELDS = { "name", "startedBy", "finishedBy", "requiredLevel", "questLevel", "objectivesText", "objectives",
+  "zoneOrSort", "sourceItemId", "requiredSkill" }
+function D.Quest(id)
+  local v = DB.quest and DB.quest.GetAll(id, QUEST_FIELDS)
+  if not v then return nil end
+  return {
+    id = id, name = v[1], startedBy = v[2], finishedBy = v[3], requiredLevel = v[4], questLevel = v[5],
+    objectivesText = v[6], objectives = v[7], zoneOrSort = v[8], sourceItemId = v[9], requiredSkill = v[10],
+  }
+end
+
+function D.QuestLevelText(q)
+  if type(q.questLevel) == "number" and q.questLevel > 0 then return ("Lvl %d"):format(q.questLevel) end
+  return nil
+end
