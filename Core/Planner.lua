@@ -213,7 +213,8 @@ local function noFarmWhy(item)
   if gather == "de" then return "from disenchanting" end
   if gather and not PL.HasSkill(R.GATHER_SKILL[gather]) then return "you don't have " .. R.GATHER_SKILL[gather] end
   if info.npcDrops and #info.npcDrops > 0 then
-    return "drops from " .. (D.Name("npc", info.npcDrops[1]) or "?") .. ", chance unknown"
+    -- QuestieDB has drop chances only for items quests ask for
+    return "drops from " .. (D.Name("npc", info.npcDrops[1]) or "?") .. "; no drop chance known"
   end
   if info.objectDrops and #info.objectDrops > 0 then return "found in " .. (D.Name("object", info.objectDrops[1]) or "?") end
   if info.questRewards and #info.questRewards > 0 then

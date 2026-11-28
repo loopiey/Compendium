@@ -71,7 +71,7 @@ local function check()
   for _, g in ipairs(done) do
     G.Remove(g.kind, g.id)
     local name = U.ItemLink(g.id) or R.ItemName(g.id) or ("#" .. g.id)
-    ns.Print("goal reached: " .. name .. ((g.count or 1) > 1 and (" x" .. g.count) or ""))
+    ns.Print("done: " .. name .. ((g.count or 1) > 1 and (" x" .. g.count) or "") .. " (it leaves the Planner)")
   end
 end
 G.Check = check

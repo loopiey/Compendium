@@ -238,6 +238,7 @@ local function updateTreeRow(row, it, view)
   local hex = q and U.QualityHex(q)
   if not q then U.WhenItemLoaded(node.item, function() view:QueueRefresh() end) end
   local text = hex and U.Color(hex, it.name) or it.name
+  text = ("|T%s:16:16:0:0:64:64:5:59:5:59|t  "):format(U.ItemIcon(node.item)) .. text
   if node.recipe and node.open and node.crafts then
     text = text .. U.Color(C.dim.hex, ("  craft %d"):format(node.crafts))
   elseif node.recipe and node.lack == 0 then
@@ -478,9 +479,9 @@ function V.Create(parent)
   local icon = K.IconBox(head, 46)
   icon:SetPoint("LEFT", back, "RIGHT", 12, 0)
 
-  local addGoal = K.Button(head, "Add goal", "primary")
+  local addGoal = K.Button(head, "Add to Planner", "primary")
   addGoal:SetPoint("RIGHT", -20, 0)
-  addGoal.tooltip = "Track this item on screen until your bags and bank hold the count you want."
+  addGoal.tooltip = "Plan this item: its reagents join the Planner's shopping list and the tracker on your screen, until your bags and bank hold the count you want."
 
   local share = K.Button(head, "Share in chat", "default")
   share.tooltip = "Put a ready answer in your chat box. You press Enter to send it."
@@ -499,7 +500,7 @@ function V.Create(parent)
     if itemID then
       share:SetPoint("RIGHT", addGoal, "LEFT", -8, 0)
       local g = ns.Goals.Find("item", itemID)
-      addGoal:SetLabel(g and ("Goal: " .. (g.count or 1)) or "Add goal")
+      addGoal:SetLabel(g and ("In Planner: " .. (g.count or 1)) or "Add to Planner")
     else
       share:SetPoint("RIGHT", -20, 0)
     end

@@ -95,8 +95,8 @@ local function help()
   ns.Print("/db  opens the window.  /db <text>  searches for it.")
   ns.Print("/db mod shift|alt|ctrl|none  which key + click on a chat item link opens it here (now: "
     .. ns.db.openModifier:lower() .. ").")
-  ns.Print("/db plan  opens the Planner: every goal's reagents as one shopping list.")
-  ns.Print("/db goals show|hide|clear  the goal tracker on screen (add goals with Add goal on an item's page).")
+  ns.Print("/db plan  opens the Planner: everything you plan as one shopping list (add items with Add to Planner).")
+  ns.Print("/db plan show|hide  the Planner tracker on your screen.  /db plan clear  empties the Planner.")
   ns.Print("/db answer on|off  the \"Answer with " .. ns.NAME .. "\" entry when you right-click a name in chat (now: "
     .. (ns.db.answerMenu and "on" or "off") .. ").")
 end
@@ -115,16 +115,17 @@ local function slash(msg)
     else
       help()
     end
-  elseif cmd == "plan" or cmd == "planner" then
-    ns.UI.ShowPlanner()
-  elseif cmd == "goals" then
+  elseif cmd == "plan" or cmd == "planner" or cmd == "goals" then
+    -- /db goals is the old name, still understood
     local v = (rest or ""):lower()
     if v == "show" or v == "hide" then
       ns.SetTrackerShown(v == "show")
-      ns.Print("goal tracker: " .. (v == "show" and "shown" or "hidden"))
+      ns.Print("Planner tracker: " .. (v == "show" and "shown" or "hidden"))
     elseif v == "clear" then
       local n = ns.Goals.Clear()
-      ns.Print(n == 1 and "removed 1 goal." or ("removed %d goals."):format(n))
+      ns.Print(n == 1 and "removed 1 item from the Planner." or ("removed %d items from the Planner."):format(n))
+    elseif v == "" then
+      ns.UI.ShowPlanner()
     else
       help()
     end

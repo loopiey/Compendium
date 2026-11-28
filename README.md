@@ -27,9 +27,9 @@ Click a reagent to open its page, or its arrow to open its own recipe in place, 
 
 Open each profession window once per character, and Compendium remembers which recipes you know.
 
-**Goals on screen.** Press **Add goal** on an item's page and choose how many you want. A small tracker on your screen shows each goal with how many you have. For crafted goals it also lists the reagents you still lack. A goal leaves the list when you reach it. The x on a goal removes it. Drag the tracker's title to move it; click its title to fold it.
+**Plan items.** Press **Add to Planner** on an item's page and choose how many you want. A small tracker on your screen shows each planned item with how many you have (the count goes from red to green as you get there). Crafted items also list their reagents. An item leaves the Planner when you reach its count. The x removes it. Drag the tracker's title to move it; click its title to fold it.
 
-**Plan it all in one list.** The **Planner** tab puts every goal's reagents in one shopping list, sub-crafts broken down, in four groups:
+**Plan it all in one list.** The **Planner** tab puts the reagents of everything you plan in one shopping list, sub-crafts broken down, in four groups:
 - **Craft yourself**: recipes you know (unless buying the item costs less than its reagents)
 - **Buy on the AH**: crafts you can't do, and things that cost less than farming them
 - **Farm**: things that are worth more to farm than to buy
@@ -50,8 +50,8 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 | `/db` | open or close the window |
 | `/db <name>` | search for it |
 | `/db plan` | open the Planner |
-| `/db goals show` / `hide` | show or hide the goal tracker |
-| `/db goals clear` | remove every goal |
+| `/db plan show` / `hide` | show or hide the Planner tracker on your screen |
+| `/db plan clear` | remove everything from the Planner |
 | `/db mod shift` / `alt` / `ctrl` / `none` | which key + click on a chat link opens it here |
 | `/db answer on` / `off` | the *Answer with Compendium* entry on chat names |
 

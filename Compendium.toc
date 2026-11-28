@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Compendium
 ## Notes: Search items, NPCs, objects and quests: where they drop, who sells them, what they are crafted from, and a ready answer for chat. /db
-## Version: 0.3.0
+## Version: 0.3.1
 ## Author: loopiey
 ## Dependencies: QuestieDB
 ## OptionalDeps: Auctionator, Syndicator, BiSFinder

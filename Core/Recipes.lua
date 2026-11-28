@@ -185,6 +185,15 @@ function R.AuctionPrice(itemID)
   return nil
 end
 
+-- days since Auctionator last saw it on the AH (0 = today), nil when never or over 21 days
+function R.AuctionAge(itemID)
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if not api or not api.GetAuctionAgeByItemID then return nil end
+  local ok, days = pcall(api.GetAuctionAgeByItemID, CALLER, itemID)
+  if ok and type(days) == "number" then return days end
+  return nil
+end
+
 function R.HasAuctionator()
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
   return api ~= nil and api.GetAuctionPriceByItemID ~= nil

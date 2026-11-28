@@ -66,7 +66,7 @@ local function makeGoalRow(list, view)
   x:SetScript("OnEnter", function(self)
     self.glyph:SetColor(C.red)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText("Remove this goal", 1, 1, 1)
+    GameTooltip:SetText("Remove from the Planner", 1, 1, 1)
     GameTooltip:Show()
   end)
   x:SetScript("OnLeave", function(self)
@@ -81,7 +81,7 @@ local function makeGoalRow(list, view)
     if not self.item then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetItemByID(self.item.item)
-    GameTooltip:AddLine("Click: open its page  ·  Change the count with its Goal button", 0.6, 0.64, 0.7, true)
+    GameTooltip:AddLine("Click: open its page  ·  Change the count with its In Planner button", 0.6, 0.64, 0.7, true)
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function(self)
@@ -191,6 +191,11 @@ local function makeRow(list, view)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(it.verdict .. ": " .. (r.why or ""), 0.88, 0.71, 0.3, true)
     if r.cost and r.lack > 0 then GameTooltip:AddLine(("Buying %d: %s"):format(r.lack, R.Money(r.cost)), 0.8, 0.82, 0.86) end
+    local age = r.group ~= "vendor" and R.AuctionAge(r.item)
+    if age then
+      GameTooltip:AddLine("AH price seen " .. (age == 0 and "today" or age == 1 and "yesterday" or (age .. " days ago")),
+        0.6, 0.64, 0.7)
+    end
     if r.hours and r.lack > 0 then
       GameTooltip:AddLine(("Farming %d: about %s, worth %s at your gold per hour"):format(r.lack, PL.Duration(r.hours),
         R.Money(r.hours * PL.GoldPerHour())), 0.8, 0.82, 0.86, true)
@@ -326,9 +331,9 @@ function V.Create(parent, win)
 
   local goalsTitle = T.Text(left, "medium", 11, C.dim)
   goalsTitle:SetPoint("TOPLEFT", 16, -16)
-  goalsTitle:SetText("GOALS")
+  goalsTitle:SetText("PLANNED")
   local goalsCount = T.Text(left, "mono", 11, C.dim)
-  goalsCount:SetPoint("TOPLEFT", left, "TOPLEFT", 64, -16)
+  goalsCount:SetPoint("TOPLEFT", left, "TOPLEFT", 82, -16)
 
   local explain = CreateFrame("Frame", nil, left)
   explain:SetPoint("BOTTOMLEFT", 12, 12)
@@ -346,9 +351,9 @@ function V.Create(parent, win)
   explainText:SetJustifyV("TOP")
   explainText:SetText(EXPLAIN)
 
-  local add = K.Button(left, "+ Add goal", "ghost")
+  local add = K.Button(left, "+ Add an item", "ghost")
   add:SetPoint("BOTTOMLEFT", explain, "TOPLEFT", 0, 10)
-  add.tooltip = "Search for an item, open it, and press Add goal on its page."
+  add.tooltip = "Search for an item, open it, and press Add to Planner on its page."
   add:SetScript("OnClick", function()
     win.tabs:Select("search")
     win.search:Focus()
@@ -367,8 +372,8 @@ function V.Create(parent, win)
   noGoals:SetPoint("RIGHT", left, "RIGHT", -16, 0)
   noGoals:SetWordWrap(true)
   noGoals:SetJustifyH("LEFT")
-  noGoals:SetText("No goals yet. Search for an item, open it, and press Add goal. Its reagents show up here as one "
-    .. "shopping list.")
+  noGoals:SetText("Nothing planned yet. Search for an item, open it, and press Add to Planner. Its reagents show up here as "
+    .. "one shopping list.")
 
   -- right: the shopping list
   local right = CreateFrame("Frame", nil, f)
@@ -466,13 +471,13 @@ function V.Create(parent, win)
     end
     list:SetData(data, true)
     if #plan.goals == 0 then
-      empty:SetText("Your goals' reagents show up here: what to craft yourself, what to buy, what to farm and what a "
+      empty:SetText("The reagents of what you plan show up here: what to craft yourself, what to buy, what to farm and what a "
         .. "vendor sells, with a verdict and why for each.")
     elseif #data == 0 then
-      empty:SetText("You have everything your goals need.")
+      empty:SetText("You have everything your plan needs.")
     end
     empty:SetShown(#data == 0)
-    hint:SetText((#plan.goals > 1 and "all goals, sub-crafts broken down" or "sub-crafts broken down")
+    hint:SetText((#plan.goals > 1 and "every planned item, sub-crafts broken down" or "sub-crafts broken down")
       .. (R.HasAuctionator() and "" or " · AH prices need Auctionator"))
 
     local t = plan.totals
