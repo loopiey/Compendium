@@ -66,11 +66,31 @@ ns.On("CHAT_MSG_WHISPER", function(_, _, sender)
 end)
 
 -- How many bytes a chat line may hold.
-function U.ChatMaxBytes()
+-- What a chat line may hold: (visible bytes, raw bytes). Older chat boxes count a link's hidden code, about 60
+-- bytes a link, against 255 raw bytes. Newer ones only count the text you see ("[Bruiseweed]") against a visible
+-- limit and let the hidden codes run longer. The chat box says which kind it is.
+local RAW_CAP = 1000
+local function boxNumber(box, method)
+  local fn = box and box[method]
+  if type(fn) ~= "function" then return nil end
+  local ok, n = pcall(fn, box)
+  if ok and type(n) == "number" and n > 0 then return n end
+end
+
+function U.ChatLimits()
   local box = ChatFrame1EditBox
-  local n = box and box.GetMaxLetters and box:GetMaxLetters()
-  if type(n) ~= "number" or n <= 0 or n > 255 then n = 255 end
-  return n
+  local visible = boxNumber(box, "GetVisibleTextByteLimit")
+  if visible then
+    return math.min(visible, 255), math.min(boxNumber(box, "GetMaxBytes") or RAW_CAP, RAW_CAP)
+  end
+  local n = math.min(boxNumber(box, "GetMaxBytes") or 255, boxNumber(box, "GetMaxLetters") or 255, 255)
+  return n, n
+end
+
+-- the text a chat line shows: link and color codes taken out
+function U.VisibleLen(s)
+  s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", "")
+  return #s
 end
 
 ---------------------------------------------------------------------------------------------------------------------

@@ -121,6 +121,11 @@ local function makeRow(list, view)
   -- section and note parts
   row.title = T.Text(row, "medium", 11, C.dim)
   row.title:SetPoint("BOTTOMLEFT", 20, 6)
+  -- sections fold: the arrow shows which way
+  row.foldR = K.Glyph(row, "right", 9, C.dim)
+  row.foldR:SetPoint("BOTTOMLEFT", 6, 8)
+  row.foldD = K.Glyph(row, "down", 9, C.dim)
+  row.foldD:SetPoint("BOTTOMLEFT", 6, 8)
   row.count = T.Text(row, "mono", 11, C.dim)
   row.count:SetPoint("LEFT", row.title, "RIGHT", 6, 0)
   row.hint = T.Text(row, "regular", 11.5, C.dim)
@@ -143,6 +148,14 @@ local function makeRow(list, view)
   row:RegisterForClicks("LeftButtonUp")
   row:SetScript("OnEnter", function(self)
     local it = self.item
+    if it and it.type == "section" then
+      self.foldR:SetColor(C.text); self.foldD:SetColor(C.text)
+      T.SetColor(self.title, C.text)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(it.folded and "Click to show this list" or "Click to fold this list", 1, 1, 1)
+      GameTooltip:Show()
+      return
+    end
     if not it or (it.type ~= "entry" and it.type ~= "tree") then return end
     if it.kind ~= "zone" then self.hl:Show() end
     if it.kind == "item" then
@@ -160,10 +173,15 @@ local function makeRow(list, view)
   end)
   row:SetScript("OnLeave", function(self)
     self.hl:Hide()
+    if self.item and self.item.type == "section" then
+      self.foldR:SetColor(C.dim); self.foldD:SetColor(C.dim)
+      T.SetColor(self.title, C.dim)
+    end
     if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
   end)
   row:SetScript("OnClick", function(self)
     local it = self.item
+    if it and it.type == "section" then view:Fold(it.text) return end
     if not it or (it.type ~= "entry" and it.type ~= "tree") or it.kind == "zone" then return end
     if it.kind == "recipe" then view:UseRecipe(it.id) return end
     if it.kind == "item" and IsModifiedClick("CHATLINK") then
@@ -181,6 +199,8 @@ local function showParts(row, mode)
   row.iconBox:SetShown(entry)
   if not entry then row.tagBox:Hide() end
   row.title:SetShown(section)
+  row.foldR:SetShown(false)
+  row.foldD:SetShown(false)
   row.count:SetShown(section)
   row.hint:SetShown(section)
   row.note:SetShown(note)
@@ -246,6 +266,10 @@ local function updateRow(row, it, view)
     showParts(row, "section")
     row.line:Show()
     row.title:SetText(it.text:upper())
+    T.SetColor(row.title, C.dim)
+    row.foldR:SetColor(C.dim); row.foldD:SetColor(C.dim)
+    row.foldR:SetShown(it.folded == true)
+    row.foldD:SetShown(not it.folded)
     row.count:SetText(it.count and tostring(it.count) or "")
     row.hint:SetText(it.hint or "")
     -- an empty font string has no size to anchor to: the hint follows the title when there is no count
@@ -551,11 +575,35 @@ function V.Create(parent)
     end
   end
 
+  -- folded sections, by name, for every page (saved): a folded section keeps its header and hides its rows
+  local function folded(text)
+    return ns.db.folded ~= nil and ns.db.folded[text] == true
+  end
+  local function visibleRows(rows)
+    local out, hide = {}, false
+    for _, r in ipairs(rows) do
+      if r.type == "section" then
+        hide = folded(r.text)
+        r.folded = hide
+        out[#out + 1] = r
+      elseif not hide then
+        out[#out + 1] = r
+      end
+    end
+    return out
+  end
+
   local function render(keepOffset)
     paintHeader()
     if not page then list:SetData({}) return end
     local width = math.max(200, list:GetWidth() - 44)
-    list:SetData(expandNotes(page.rows, width), keepOffset)
+    list:SetData(expandNotes(visibleRows(page.rows), width), keepOffset)
+  end
+
+  function f:Fold(text)
+    ns.db.folded = ns.db.folded or {}
+    ns.db.folded[text] = not folded(text) or nil
+    if page then render(true) end
   end
 
   -- reloaded: this call is the follow-up once data arrived; it never waits again

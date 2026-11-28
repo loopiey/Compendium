@@ -15,7 +15,7 @@ Type **`/db`** to open it.
 - quest reward
 - found in a chest or container
 
-NPC pages show where the NPC stands, what it drops or sells, and its quests. Quest pages show where the quest starts and ends, its objectives, its rewards and the quest chain. Click any row to keep going; Back takes you back.
+NPC pages show where the NPC stands, what it drops or sells, and its quests. Quest pages show where the quest starts and ends, its objectives, its rewards and the quest chain. Click any row to keep going; Back takes you back. Click a list's heading (*Sold by*, *Reagent for*...) to fold it; it stays folded on every page until you click it again.
 
 **Follow crafting chains.** A crafted item shows *Crafted from* as a tree with:
 - how many of each reagent you need
@@ -29,7 +29,7 @@ Open each profession window once per character, and Compendium remembers which r
 
 **Goals on screen.** Press **Add goal** on an item's page and choose how many you want. A small tracker on your screen shows each goal with how many you have. For crafted goals it also lists the reagents you still lack. A goal leaves the list when you reach it. The x on a goal removes it. Drag the tracker's title to move it; click its title to fold it.
 
-**Answer in chat.** *Share in chat* writes a ready answer with real item links into your chat box: Whisper, Party, Raid, Guild, Say, or the chat box you have open. You press Enter. A long recipe takes a few lines; the next line opens after you send one. Addons can't send chat lines on Forever, so the last step is always yours.
+**Answer in chat.** *Share in chat* writes a ready answer with real item links into your chat box: Whisper, Party, Raid, Guild, Say, or the chat box you have open. You press Enter. A recipe fits in one line when it can; a long one takes a few, and the next line opens after you send one. Addons can't send chat lines on Forever, so the last step is always yours.
 
 **From chat to Compendium.**
 - Shift-click an item or quest link in chat (with the chat box closed) to open it here.

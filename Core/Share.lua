@@ -38,10 +38,20 @@ local function prefixFor(key)
   return ""
 end
 
--- Bytes the message may use once a channel prefix is in front of it.
+-- What the message may use once a channel prefix is in front of it: visible and raw bytes.
 local function budget(key)
-  local p = prefixFor(key or "SAY") or ""
-  return U.ChatMaxBytes() - #p
+  local p = #(prefixFor(key or "SAY") or "")
+  local vis, raw = U.ChatLimits()
+  return { vis = vis - p, raw = raw - p }
+end
+
+local function fits(room, s)
+  return #s <= room.raw and U.VisibleLen(s) <= room.vis
+end
+
+-- bytes still free after text, for plain words (where visible and raw are the same)
+local function left(room, text)
+  return math.min(room.vis - U.VisibleLen(text), room.raw - #text)
 end
 
 -- Put one line in the chat box for target key. When a chat box is already open (and no target asked),
@@ -143,10 +153,10 @@ end
 local function assemble(head, clauses, room)
   local text = head
   for _, clause in ipairs(clauses) do
-    local left = room - #text
-    if left <= 8 then break end
-    local s = clause(left)
-    if s and #text + #s <= room then text = text .. s end
+    local free = left(room, text)
+    if free <= 8 then break end
+    local s = clause(free)
+    if s and fits(room, text .. s) then text = text .. s end
   end
   return text
 end
@@ -208,8 +218,8 @@ local function itemLine(id, room)
   if rid then
     -- crafted: the recipe first, "[Item] Tailoring 295: 12 [A], 8 [B]", real links while they fit
     local rec = ns.Recipes.Get(rid)
-    local skill = ns.Recipes.SkillName(rec.skill) or "Crafted"
-    local head = itemRef(id) .. " " .. skill .. (rec.rank and (" " .. rec.rank) or "") .. ":"
+    local skill = (ns.Recipes.SkillName(rec.skill) or "Crafted") .. (rec.rank and (" " .. rec.rank) or "")
+    local head = itemRef(id) .. " " .. skill .. ":"
     local parts, plain = {}, {}
     local n = #rec.reagents
     for i, r in ipairs(rec.reagents) do
@@ -217,27 +227,31 @@ local function itemLine(id, room)
       parts[i] = " " .. r[2] .. " " .. itemRef(r[1]) .. comma
       plain[i] = " " .. r[2] .. " [" .. (ns.Recipes.ItemName(r[1]) or r[1]) .. "]" .. comma
     end
-    -- A chat line holds 255 bytes and a link costs about 70, so the reagents go over up to MAX_LINES lines,
-    -- every one with real links. Only what still doesn't fit in the last line falls back to plain names.
+    local makes = rec.out[2] > 1 and (" (makes %d)"):format(rec.out[2]) or ""
+    local all = table.concat(parts)
+    -- a crafted item is answered by its reagents; drops and quests would only cost another line.
+    -- One line when it fits: with every link, else without the link on the item itself (they know what they
+    -- asked about), so the reagents keep theirs.
+    if fits(room, head .. all .. makes) then return { head .. all .. makes } end
+    local plainHead = (ns.Recipes.ItemName(id) or ("#" .. id)) .. " (" .. skill .. "):"
+    if fits(room, plainHead .. all .. makes) then return { plainHead .. all .. makes } end
+    -- Too long for one line: the reagents go over up to MAX_LINES lines, every one with real links. Only what
+    -- still doesn't fit in the last line falls back to plain names.
     local lines, cur = {}, head
     for i = 1, n do
       local part = parts[i]
-      if #cur + #part <= room then
+      if fits(room, cur .. part) then
         cur = cur .. part
       elseif #lines < MAX_LINES - 1 then
         lines[#lines + 1] = cur          -- this line is full: the reagent starts the next one
         cur = "..." .. part
-      elseif #cur + #plain[i] <= room then
+      elseif fits(room, cur .. plain[i]) then
         cur = cur .. plain[i]            -- last line: a plain name still fits
       else
         break
       end
     end
-    if rec.out[2] > 1 then
-      local makes = (" (makes %d)"):format(rec.out[2])
-      if #cur + #makes <= room then cur = cur .. makes end
-    end
-    -- a crafted item is answered by its reagents; drops and quests would only cost another line
+    if makes ~= "" and fits(room, cur .. makes) then cur = cur .. makes end
     lines[#lines + 1] = cur
     return lines
   end
