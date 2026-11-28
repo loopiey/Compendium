@@ -103,8 +103,23 @@ local function help()
     .. (ns.db.answerMenu and "on" or "off") .. ").")
 end
 
+-- /db with a link opens that page: shift-click an item (or quest, NPC...) into the box after /db
+local LINK_KINDS = { item = "item", quest = "quest", unit = "npc" }
+
+local function openLink(msg)
+  if not ns.Util.Readable(msg) then return false end
+  local kind, id = msg:match("|H(%a+):(%d+)")
+  kind = kind and LINK_KINDS[kind]
+  id = tonumber(id)
+  if not kind or not id then return false end
+  ns.UI.Open(kind, id)
+  return true
+end
+
 local function slash(msg)
   msg = strtrim(msg or "")
+  if openLink(msg) then return end
+  msg = msg:gsub("^%[(.+)%]$", "%1")   -- a name typed with its brackets
   local cmd, rest = msg:match("^(%S+)%s*(.-)$")
   cmd = cmd and cmd:lower()
   if cmd == "help" or cmd == "?" then

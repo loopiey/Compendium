@@ -22,7 +22,20 @@ function P.SetDropFilter(v) if ns.db then ns.db.dropFilter = v end end
 local function pct(r)
   if not r then return nil end
   if r >= 10 then return ("%d%%"):format(math.floor(r + 0.5)) end
-  return ("%.1f%%"):format(r)
+  if r >= 1 then return (("%.1f%%"):format(r):gsub("%.0%%", "%%")) end
+  if r >= 0.1 then return ("%.2f%%"):format(r) end
+  return "<0.1%"
+end
+P.Pct = pct
+
+-- where a drop chance comes from, for the row's tooltip
+local SOURCE_TIP = {
+  Wowhead = "Drop chance from Wowhead (carried by QuestieDB).",
+  CMaNGOS = "Drop chance from the CMaNGOS server database. Wowhead's number can differ a little.",
+}
+local function withRate(e, rate, source)
+  if e and rate then e.num = pct(rate); e.tip = SOURCE_TIP[source] end
+  return e
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -349,7 +362,7 @@ local function itemPage(id, state)
     end)
     local entries, counts = {}, { all = 0, normal = 0, elite = 0, boss = 0 }
     for _, npc in ipairs(drops) do
-      local e = dropEntry(npc, pct(D.DropRate(id, npc)))
+      local e = withRate(dropEntry(npc), D.DropRate(id, npc))
       if e then
         e.class = D.NpcClass(npc)
         entries[#entries + 1] = e
@@ -358,7 +371,7 @@ local function itemPage(id, state)
       end
     end
     if #entries > 0 then
-      section(rows, "Dropped by", #entries, "chance where known")
+      section(rows, "Dropped by", #entries, "chance per kill")
       local options = { { key = "all", label = "All", count = counts.all } }
       for _, c in ipairs(P.DROP_CLASSES) do
         if counts[c.key] > 0 then options[#options + 1] = { key = c.key, label = c.label, count = counts[c.key] } end
@@ -381,7 +394,16 @@ local function itemPage(id, state)
   if gather == "herb" or gather == "ore" then
     found = found + #(info.objectDrops or {})   -- already listed under Gathered
   else
-    found = found + addSection(rows, "Found in", info.objectDrops, objectEntry, "Object")
+    local objects = {}
+    for _, o in ipairs(info.objectDrops or {}) do objects[#objects + 1] = o end
+    table.sort(objects, function(a, b)
+      local ra, rb = D.ObjectDropRate(id, a) or -1, D.ObjectDropRate(id, b) or -1
+      if ra ~= rb then return ra > rb end
+      return a < b
+    end)
+    found = found + addSection(rows, "Found in", objects, function(o)
+      return withRate(objectEntry(o, "Object"), D.ObjectDropRate(id, o))
+    end)
   end
   if has(info.vendors) then
     local price = R.Money(R.VendorPrice(id))
@@ -469,20 +491,26 @@ local function npcPage(id)
   if I.reverseReady then
     local r = I.reverse
     addSection(rows, "Sells", r.npcSells[id], itemEntry, "Vendor")
-    local drops = r.npcDrops[id]
-    if drops and #drops > 0 then
-      local list = {}
-      for _, it in ipairs(drops) do list[#list + 1] = it end
+    -- QuestieDB's list, plus what the CMaNGOS loot table adds at 0.5% or more (boss loot QuestieDB leaves out);
+    -- the rarer world drops every mob of a level shares would bury the list
+    local list, seen = {}, {}
+    for _, it in ipairs(r.npcDrops[id] or {}) do
+      if not seen[it] then seen[it] = true; list[#list + 1] = it end
+    end
+    for it in pairs(ns.Drops.NpcLoot(id, 0.5) or {}) do
+      if not seen[it] then seen[it] = true; list[#list + 1] = it end
+    end
+    if #list > 0 then
       table.sort(list, function(a, b)
         local ra, rb = D.DropRate(a, id) or -1, D.DropRate(b, id) or -1
         if ra ~= rb then return ra > rb end
         return a < b
       end)
       local at = #rows + 1
-      section(rows, "Drops", nil, "chance where known")
+      section(rows, "Drops", nil, "chance per kill")
       local n = 0
       for _, it in ipairs(list) do
-        local e = itemEntry(it, "Drop", pct(D.DropRate(it, id)))
+        local e = withRate(itemEntry(it, "Drop"), D.DropRate(it, id))
         if e then rows[#rows + 1] = e; n = n + 1 end
       end
       if n == 0 then table.remove(rows, at) else rows[at].count = n end
@@ -505,7 +533,21 @@ local function objectPage(id)
   local rows = page.rows
   zoneRows(rows, D.Get("object", id, "spawns"))
   if I.reverseReady then
-    addSection(rows, "Contains", I.reverse.objectHolds[id], itemEntry, "Loot")
+    local list, seen = {}, {}
+    for _, it in ipairs(I.reverse.objectHolds[id] or {}) do
+      if not seen[it] then seen[it] = true; list[#list + 1] = it end
+    end
+    for it in pairs(ns.Drops.ObjectLoot(id, 0.5) or {}) do
+      if not seen[it] then seen[it] = true; list[#list + 1] = it end
+    end
+    table.sort(list, function(a, b)
+      local ra, rb = D.ObjectDropRate(a, id) or -1, D.ObjectDropRate(b, id) or -1
+      if ra ~= rb then return ra > rb end
+      return a < b
+    end)
+    addSection(rows, "Contains", list, function(it)
+      return withRate(itemEntry(it, "Loot"), D.ObjectDropRate(it, id))
+    end, nil, "chance per opening")
   else
     page.pending = true
     section(rows, "Contains")

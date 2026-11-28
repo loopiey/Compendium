@@ -166,6 +166,17 @@ local function makeRow(list, view)
     row.sorts[key] = b
   end
 
+  -- the buttons sit over the entry columns and move with them; the columns are laid out again on every resize,
+  -- and the first layout can happen while the row has no width yet
+  function row:OnColumns()
+    for key, b in pairs(self.sorts or {}) do
+      local x, w = self.colX and self.colX[key], self.colW and self.colW[key]
+      b:ClearAllPoints()
+      b:SetPoint("LEFT", self, "LEFT", x or 0, 0)
+      b:SetWidth(math.max(w or 0, 40))
+    end
+  end
+
   row:RegisterForClicks("LeftButtonUp")
   row:SetScript("OnEnter", function(self)
     local it = self.item
@@ -186,6 +197,12 @@ local function makeRow(list, view)
         GameTooltip:AddLine("Source: " .. self.tagText, 0.88, 0.71, 0.3, true)
       end
       ns.Inventory.AddTooltipLines(it.id, function(text, r, g, b) GameTooltip:AddLine(text, r, g, b) end)
+      if it.tip then GameTooltip:AddLine(it.tip, 0.6, 0.64, 0.7, true) end
+      GameTooltip:Show()
+    elseif it.tip then
+      K.TooltipAtCursor(self)
+      GameTooltip:SetText(it.name or "", 1, 1, 1)
+      GameTooltip:AddLine(it.tip, 0.6, 0.64, 0.7, true)
       GameTooltip:Show()
     elseif it.kind == "recipe" then
       K.TooltipAtCursor(self)
@@ -350,14 +367,7 @@ local function updateRow(row, it, view)
   elseif it.type == "sorthead" then
     showParts(row, "sorthead")
     row.line:Show()
-    if row.LayoutColumns then row:LayoutColumns() end
     for key, b in pairs(row.sorts) do
-      local fs = row.cols[key]
-      local _, _, _, x = fs:GetPoint(1)
-      local w = fs:GetWidth()
-      b:ClearAllPoints()
-      b:SetPoint("LEFT", row, "LEFT", x or 0, 0)
-      b:SetWidth(math.max(w or 0, 30))
       local right = key == "num"
       b.label:SetJustifyH(right and "RIGHT" or "LEFT")
       b.label:SetText(it.labels[key])
@@ -371,6 +381,7 @@ local function updateRow(row, it, view)
       b.up:SetShown(b.active and not it.sort.desc)
       b.down:SetShown(b.active and it.sort.desc == true)
     end
+    if row.LayoutColumns then row:LayoutColumns() end   -- places the buttons (OnColumns)
   elseif it.type == "treehead" then
     showParts(row, "treehead")
     row.line:Show()

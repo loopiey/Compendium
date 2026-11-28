@@ -201,9 +201,27 @@ function D.Item(id)
   return info
 end
 
--- Drop chances where QuestieDB carries them (Wowhead data for quest items), decoded once on first use.
-local dropRates
+-- Drop chance in percent and where it comes from: Wowhead's (carried by QuestieDB, quest items only) first, else
+-- the CMaNGOS database (Core/Drops.lua). nil when neither knows.
+local wowheadRate
 function D.DropRate(itemId, npcId)
+  local r = wowheadRate(itemId, npcId)
+  if r then return r, "Wowhead" end
+  r = ns.Drops and ns.Drops.Npc(itemId, npcId)
+  if r then return r, ns.Drops.SOURCE end
+  return nil
+end
+
+-- chance in percent that an object (chest, herb, vein) gives the item, from the CMaNGOS database
+function D.ObjectDropRate(itemId, objectId)
+  local r = ns.Drops and ns.Drops.Object(itemId, objectId)
+  if r then return r, ns.Drops.SOURCE end
+  return nil
+end
+
+-- QuestieDB's drop chances (Wowhead data for quest items), decoded once on first use.
+local dropRates
+function wowheadRate(itemId, npcId)
   if dropRates == nil then
     dropRates = false
     local mod = Q and Q.Support and Q.Support.Get and Q.Support.Get("QuestieClassicItemDrops")

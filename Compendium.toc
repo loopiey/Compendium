@@ -22,6 +22,7 @@ Core\Init.lua
 Core\Util.lua
 Core\Async.lua
 Core\Data.lua
+Core\Drops.lua
 Core\Index.lua
 Data\Recipes.lua
 Core\Recipes.lua

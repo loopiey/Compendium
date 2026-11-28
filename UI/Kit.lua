@@ -433,16 +433,19 @@ function K.Columns(row, spec, gap, padLeft, padRight)
     fixed = fixed + gap * (#spec - 1)
     local per = math.max(0, w - fixed) / math.max(flex, 1)
     local x = padLeft
+    if type(row.colX) ~= "table" then row.colX, row.colW = {}, {} end
     for _, col in ipairs(spec) do
       local cw = col.width or per * (col.flex or 1)
       local region = row.cols[col.key] or (col.frame and row[col.frame])
       if region then
         region:ClearAllPoints()
         region:SetPoint("LEFT", row, "LEFT", x, 0)
-        if not col.frame then region:SetWidth(cw) end   -- frames (icon, tag) keep their own size
+        if not col.frame then region:SetWidth(math.max(cw, 1)) end   -- frames (icon, tag) keep their own size
       end
+      row.colX[col.key], row.colW[col.key] = x, cw
       x = x + cw + gap
     end
+    if row.OnColumns then row:OnColumns() end   -- things placed over the columns (sort buttons) follow them
   end
   row:HookScript("OnSizeChanged", layout)
   row.LayoutColumns = layout

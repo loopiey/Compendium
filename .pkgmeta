@@ -1,5 +1,8 @@
 package-as: Compendium
 
+move-folders:
+  Compendium/Compendium_Drops: Compendium_Drops
+
 ignore:
   - tools
   - Media/Logo.png

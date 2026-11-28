@@ -12,12 +12,12 @@ Open it with `/db` or the minimap button.
 
 **See where things come from.** Every item page lists its sources:
 - gathered: Herbalism, Mining, Skinning or Disenchant, with the herb or ore nodes
-- dropped by, with the drop chance where it is known. Filter the list by Normal, Elite or Boss mobs.
+- dropped by, with the chance per kill. Filter the list by Normal, Elite or Boss mobs. Hover a chance to see where it comes from: Wowhead's number (QuestieDB carries it for quest items) when there is one, else the CMaNGOS server database.
 - sold by, with the price and the faction that can shop there
 - quest reward
-- found in a chest or container
+- found in a chest or container, with the chance per opening
 
-NPC pages show where the NPC stands, what it drops or sells, and its quests. Quest pages show where the quest starts and ends, its objectives, its rewards and the quest chain. Click any row to keep going; Back takes you back. Click a list's heading (*Sold by*, *Reagent for*...) to fold it; it stays folded on every page until you click it again.
+NPC pages show where the NPC stands, what it drops (with chances) or sells, and its quests. Quest pages show where the quest starts and ends, its objectives, its rewards and the quest chain. Click any row to keep going; Back takes you back. Click a list's heading (*Sold by*, *Reagent for*...) to fold it; it stays folded on every page until you click it again.
 
 **Follow crafting chains.** A crafted item shows *Crafted from* as a tree with:
 - how many of each reagent you need
@@ -53,6 +53,7 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 |---|---|
 | `/db` | open or close the window |
 | `/db <name>` | search for it |
+| `/db [item link]` | open that item: type `/db `, then shift-click the item (quest links work too) |
 | `/db plan` | open the Planner |
 | `/db bank` | your bags, bank and mail on every character |
 | `/db plan show` / `hide` | show or hide the Planner tracker on your screen |
@@ -65,7 +66,7 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 
 1. Install **QuestieDB** (required). It holds the NPC, object, item, quest and spawn data.
 2. Optional, recommended: **Auctionator**, for auction house prices.
-3. Put the `Compendium` folder in `World of Warcraft\_forever_\Interface\AddOns`.
+3. Put the `Compendium` and `Compendium_Drops` folders in `World of Warcraft\_forever_\Interface\AddOns`. Compendium_Drops holds the drop chances; Compendium loads it the first time it needs one, not at login.
 
 ## For addon authors
 
@@ -73,7 +74,8 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 
 ## Data and credits
 
-- NPCs, objects, items, quests, spawns and drop chances: [QuestieDB](https://github.com/Questie/QuestieDB) (GPL-3), read only.
+- NPCs, objects, items, quests and spawns: [QuestieDB](https://github.com/Questie/QuestieDB) (GPL-3), read only. Its drop chances (Wowhead's, for quest items) come first.
+- Other drop chances: the [CMaNGOS classic world database](https://github.com/cmangos/classic-db) (GPL-3.0), in `Compendium_Drops`. Regenerate with `python tools/gen_drops.py`. World event and holiday drops are left out.
 - Recipes, item classes and vendor prices: the WoW Forever client tables (build 1.60.1.71139) via [wago.tools](https://wago.tools). Game data © Blizzard Entertainment. Regenerate them with `python tools/gen_recipes.py` (set `BUILD` for a new client).
 - Auction prices: Auctionator's public API, when installed.
 - Libraries, included unchanged under their own licenses: LibStub (public domain), CallbackHandler-1.0, LibDataBroker-1.1 and LibDBIcon-1.0 (the minimap button).
