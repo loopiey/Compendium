@@ -145,6 +145,27 @@ local function makeRow(list, view)
 
   makeTreeParts(row, view)
 
+  -- sort header (the Bank tab): one button per column; a second click flips the order
+  row.sorts = {}
+  for _, key in ipairs({ "name", "detail", "num" }) do
+    local b = CreateFrame("Button", nil, row)
+    b:SetHeight(20)
+    b.key = key
+    b.label = T.Text(b, "medium", 11, C.dim)
+    b.label:SetPoint("LEFT")
+    b.label:SetPoint("RIGHT")
+    b.up = K.Glyph(b, "up", 8, C.accent)
+    b.down = K.Glyph(b, "down", 8, C.accent)
+    b:SetScript("OnClick", function(self)
+      local it = row.item
+      if it and it.onSort then it.onSort(it.keys[self.key]); view:Reload() end
+    end)
+    b:SetScript("OnEnter", function(self) T.SetColor(self.label, C.text) end)
+    b:SetScript("OnLeave", function(self) T.SetColor(self.label, self.active and C.accent or C.dim) end)
+    b:Hide()
+    row.sorts[key] = b
+  end
+
   row:RegisterForClicks("LeftButtonUp")
   row:SetScript("OnEnter", function(self)
     local it = self.item
@@ -214,6 +235,7 @@ local function showParts(row, mode)
     row.tagText = nil
   end
   row.filter:SetShown(mode == "filter")
+  for _, b in pairs(row.sorts) do b:SetShown(mode == "sorthead") end
   row.srcHead:SetShown(head)
   row.have:SetShown(tree or head)
   row.ah:SetShown(tree or head)
@@ -325,6 +347,30 @@ local function updateRow(row, it, view)
     end
     for i = #it.options + 1, #chips do chips[i]:Hide() end
     K.FlowLayout(chips, row.filter, nil, 6)
+  elseif it.type == "sorthead" then
+    showParts(row, "sorthead")
+    row.line:Show()
+    if row.LayoutColumns then row:LayoutColumns() end
+    for key, b in pairs(row.sorts) do
+      local fs = row.cols[key]
+      local _, _, _, x = fs:GetPoint(1)
+      local w = fs:GetWidth()
+      b:ClearAllPoints()
+      b:SetPoint("LEFT", row, "LEFT", x or 0, 0)
+      b:SetWidth(math.max(w or 0, 30))
+      local right = key == "num"
+      b.label:SetJustifyH(right and "RIGHT" or "LEFT")
+      b.label:SetText(it.labels[key])
+      b.active = it.sort.key == it.keys[key]
+      T.SetColor(b.label, b.active and C.accent or C.dim)
+      local tw = math.ceil(b.label:GetUnboundedStringWidth())
+      for _, g in ipairs({ b.up, b.down }) do
+        g:ClearAllPoints()
+        if right then g:SetPoint("RIGHT", b, "RIGHT", -(tw + 8), 0) else g:SetPoint("LEFT", b, "LEFT", tw + 8, 0) end
+      end
+      b.up:SetShown(b.active and not it.sort.desc)
+      b.down:SetShown(b.active and it.sort.desc == true)
+    end
   elseif it.type == "treehead" then
     showParts(row, "treehead")
     row.line:Show()

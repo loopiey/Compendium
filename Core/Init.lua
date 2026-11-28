@@ -137,10 +137,9 @@ local function slash(msg)
     local v = (rest or ""):lower()
     if v == "on" or v == "off" then
       ns.MinimapButton.SetShown(v == "on")
-      ns.Print("minimap button: " .. v)
-    else
-      help()
     end
+    ns.Print("minimap button: " .. ((ns.db.minimap and ns.db.minimap.hide) and "off" or "on")
+      .. " (" .. ns.MinimapButton.Status() .. ")")
   elseif cmd == "answer" then
     local v = (rest or ""):lower()
     if v == "on" or v == "off" then

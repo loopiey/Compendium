@@ -586,6 +586,32 @@ local function clientName(id)
   return type(name) == "string" and name or nil
 end
 
+-- how the Bank tab sorts (saved): key "name" | "type" | "count"; desc flips it
+function P.BankSort()
+  ns.db.bankSort = ns.db.bankSort or { key = "name" }
+  return ns.db.bankSort
+end
+
+-- click a column: the same one again flips the order; a new one starts A to Z (counts: most first)
+function P.SetBankSort(key)
+  local s = P.BankSort()
+  if s.key == key then s.desc = not s.desc else s.key, s.desc = key, key == "count" end
+end
+
+local function bankOrder()
+  local s = P.BankSort()
+  local field = (s.key == "type" and "detail") or (s.key == "count" and "n") or "name"
+  return function(a, b)
+    local x, y = a[field] or "", b[field] or ""
+    if x ~= y then
+      if s.desc then return x > y end
+      return x < y
+    end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.id < b.id
+  end
+end
+
 local function bankPage(_, state)
   local INV = ns.Inventory
   local chars = INV.Characters()
@@ -594,7 +620,7 @@ local function bankPage(_, state)
   local rec = INV.Get(sel) or {}
   local mine = sel == INV.me
   local who = rec.name or "this character"
-  local page = { kind = "bank", id = 0, title = "Bags, bank and mail", titleHex = "e6e8ec", rows = {},
+  local page = { kind = "bank", id = 0, title = mine and "Bank and mail" or "Bags, bank and mail", titleHex = "e6e8ec", rows = {},
     shape = { kind = "object" }, noShare = true }
   local rows = page.rows
 
@@ -605,15 +631,24 @@ local function bankPage(_, state)
       onPick = function(k) state.char = k end }
   end
 
+  rows[#rows + 1] = { type = "sorthead", sort = P.BankSort(), onSort = P.SetBankSort,
+    labels = { name = "NAME", detail = "TYPE", num = "#" }, keys = { name = "name", detail = "type", num = "count" } }
+
+  -- your own bags are a keypress away: only other characters' bags show
   for _, place in ipairs(INV.PLACES) do
+   if not (mine and place == "bags") then
     local items = rec[place]
     local list = {}
     for id, n in pairs(items or {}) do list[#list + 1] = { id = id, n = n } end
-    for _, e in ipairs(list) do e.name = R.ItemName(e.id) or clientName(e.id) or ("Item #" .. e.id) end
-    table.sort(list, function(a, b) if a.name ~= b.name then return a.name < b.name end return a.id < b.id end)
+    for _, e in ipairs(list) do
+      e.name = R.ItemName(e.id) or clientName(e.id) or ("Item #" .. e.id)
+      local entry = itemEntry(e.id)
+      e.detail = entry and entry.detail or ""
+    end
+    table.sort(list, bankOrder())
     local hint
     if place == "bags" then
-      hint = mine and "now" or (rec.bagsTime and ("seen " .. INV.Ago(rec.bagsTime)))
+      hint = rec.bagsTime and ("seen " .. INV.Ago(rec.bagsTime))
     elseif place == "bank" then
       hint = rec.bankTime and ("seen " .. INV.Ago(rec.bankTime))
     else
@@ -637,6 +672,7 @@ local function bankPage(_, state)
         rows[#rows + 1] = entry
       end
     end
+   end
   end
   page.subtitle = who .. (rec.realm and (" · " .. rec.realm) or "") .. " · as you last saw them · click an item to open it"
   return page

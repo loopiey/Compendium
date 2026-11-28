@@ -39,7 +39,7 @@ Open each profession window once per character, and Compendium remembers which r
 
 Each line shows need, have, what buying costs, the verdict, and one line why. Set **your gold per hour** in the title bar: the Planner buys when the AH price is lower than what the farming time is worth to you, and farms when it isn't. Farm times are rough estimates from the best drop chance (or how common a herb or vein is) and are always called "about". Check a line once it's handled: it leaves the totals, the share and the AH search. *Share list in chat* sends what you still need. *Search AH for "Buy"* searches the open auction house with Auctionator; away from the AH it makes an Auctionator shopping list named Compendium for your next visit.
 
-**Your bank, offline.** The **Bank** tab shows the bags, bank and mailbox of every character on your account, as you last saw them: the bank each time you open it, the mailbox each time you open it, bags whenever they change. Mail shows when the first letter expires. *Have* counts your bags, bank and mail everywhere, even away from the bank, and item tooltips in Compendium list which of your other characters hold the item.
+**Your bank, offline.** The **Bank** tab shows the bank and mailbox of every character on your account (and your other characters' bags), as you last saw them. Click Name, Type or # to sort; again to flip. Saved: the bank each time you open it, the mailbox each time you open it, bags whenever they change. Mail shows when the first letter expires. *Have* counts your bags, bank and mail everywhere, even away from the bank, and item tooltips in Compendium list which of your other characters hold the item.
 
 **Answer in chat.** *Share in chat* writes a ready answer with real item links into your chat box: Whisper, Party, Raid, Guild, Say, or the chat box you have open. You press Enter. A recipe fits in one line when it can; a long one takes a few, and the next line opens after you send one. Addons can't send chat lines on Forever, so the last step is always yours.
 
@@ -76,6 +76,7 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 - NPCs, objects, items, quests, spawns and drop chances: [QuestieDB](https://github.com/Questie/QuestieDB) (GPL-3), read only.
 - Recipes, item classes and vendor prices: the WoW Forever client tables (build 1.60.1.71139) via [wago.tools](https://wago.tools). Game data © Blizzard Entertainment. Regenerate them with `python tools/gen_recipes.py` (set `BUILD` for a new client).
 - Auction prices: Auctionator's public API, when installed.
+- Libraries, included unchanged under their own licenses: LibStub (public domain), CallbackHandler-1.0, LibDataBroker-1.1 and LibDBIcon-1.0 (the minimap button).
 - Fonts: [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), SIL Open Font License 1.1 (see `Fonts/`).
 
 License: GPL-3.0-or-later.

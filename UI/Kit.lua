@@ -54,6 +54,8 @@ function K.Glyph(parent, kind, size, c)
     f.bars = { glyphBar(f, s * 0.55, 1.6, 45, c, -s * 0.05, s * 0.18), glyphBar(f, s * 0.55, 1.6, -45, c, -s * 0.05, -s * 0.18) }
   elseif kind == "right" then  -- >
     f.bars = { glyphBar(f, s * 0.55, 1.6, -45, c, s * 0.05, s * 0.18), glyphBar(f, s * 0.55, 1.6, 45, c, s * 0.05, -s * 0.18) }
+  elseif kind == "up" then     -- ^
+    f.bars = { glyphBar(f, s * 0.55, 1.6, 45, c, -s * 0.18, -s * 0.05), glyphBar(f, s * 0.55, 1.6, -45, c, s * 0.18, -s * 0.05) }
   elseif kind == "down" then   -- v
     f.bars = { glyphBar(f, s * 0.55, 1.6, -45, c, -s * 0.18, s * 0.05), glyphBar(f, s * 0.55, 1.6, 45, c, s * 0.18, s * 0.05) }
   elseif kind == "plus" then
