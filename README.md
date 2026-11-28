@@ -29,6 +29,14 @@ Open each profession window once per character, and Compendium remembers which r
 
 **Goals on screen.** Press **Add goal** on an item's page and choose how many you want. A small tracker on your screen shows each goal with how many you have. For crafted goals it also lists the reagents you still lack. A goal leaves the list when you reach it. The x on a goal removes it. Drag the tracker's title to move it; click its title to fold it.
 
+**Plan it all in one list.** The **Planner** tab puts every goal's reagents in one shopping list, sub-crafts broken down, in four groups:
+- **Craft yourself**: recipes you know (unless buying the item costs less than its reagents)
+- **Buy on the AH**: crafts you can't do, and things that cost less than farming them
+- **Farm**: things that are worth more to farm than to buy
+- **Vendor**: things a vendor sells at least as cheap as the AH
+
+Each line shows need, have, what buying costs, the verdict, and one line why. Set **your gold per hour** in the title bar: the Planner buys when the AH price is lower than what the farming time is worth to you, and farms when it isn't. Farm times are rough estimates from the best drop chance (or how common a herb or vein is) and are always called "about". Check a line once it's handled: it leaves the totals, the share and the AH search. *Share list in chat* sends what you still need. *Search AH for "Buy"* searches the open auction house with Auctionator; away from the AH it makes an Auctionator shopping list named Compendium for your next visit.
+
 **Answer in chat.** *Share in chat* writes a ready answer with real item links into your chat box: Whisper, Party, Raid, Guild, Say, or the chat box you have open. You press Enter. A recipe fits in one line when it can; a long one takes a few, and the next line opens after you send one. Addons can't send chat lines on Forever, so the last step is always yours.
 
 **From chat to Compendium.**
@@ -41,6 +49,7 @@ Open each profession window once per character, and Compendium remembers which r
 |---|---|
 | `/db` | open or close the window |
 | `/db <name>` | search for it |
+| `/db plan` | open the Planner |
 | `/db goals show` / `hide` | show or hide the goal tracker |
 | `/db goals clear` | remove every goal |
 | `/db mod shift` / `alt` / `ctrl` / `none` | which key + click on a chat link opens it here |

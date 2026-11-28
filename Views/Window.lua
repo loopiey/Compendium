@@ -15,7 +15,7 @@ local function build()
   win.hint:SetText("/db")
 
   win.tabs:Add("search", "Search")
-  win.tabs:Select("search")
+  win.tabs:Add("planner", "Planner")
 
   win.search = ns.SearchView.Create(win.body)
   win.search:SetPoint("TOPLEFT")
@@ -25,6 +25,28 @@ local function build()
   win.detail = ns.DetailView.Create(win.body)
   win.detail:SetPoint("TOPLEFT", win.search, "TOPRIGHT", 0, 0)
   win.detail:SetPoint("BOTTOMRIGHT")
+
+  -- tabs: Search (search + page) or Planner, built the first time it opens
+  local plannerView
+  win.tabs.onSelect = function(key)
+    local planner = key == "planner"
+    if planner and not plannerView then
+      plannerView = ns.PlannerView.Create(win.body, win)
+      plannerView:SetAllPoints(win.body)
+      plannerView:Hide()
+      win.planner = plannerView
+    end
+    if ns.SharePopup then ns.SharePopup.Hide() end
+    if ns.GoalPopup then ns.GoalPopup.Hide() end
+    win.search:SetShown(not planner)
+    win.detail:SetShown(not planner)
+    if plannerView then
+      plannerView:SetShown(planner)
+      plannerView.gold:SetShown(planner)
+    end
+    ns.char.tab = key
+  end
+  win.tabs:Select(ns.char.tab == "planner" and "planner" or "search")
 
   win:SetScript("OnShow", function()
     ns.Index.Build()
@@ -62,23 +84,36 @@ function UI.Show()
   win:Show()
 end
 
+local function searchTab()
+  if win.tabs.selected ~= "search" then win.tabs:Select("search") end
+end
+
 -- Open a page: kind "item", "npc", "object" or "quest".
 function UI.Open(kind, id)
   if not ready() then return end
   win:Show()
+  searchTab()
   win.detail:ShowPage(kind, id, true)
 end
 
 function UI.Search(text)
   if not ready() then return end
   win:Show()
+  searchTab()
   win.search:SetQuery(text)
+end
+
+function UI.ShowPlanner()
+  if not ready() then return end
+  win:Show()
+  win.tabs:Select("planner")
 end
 
 -- From the chat name menu: answer a whisper. Share then defaults to whispering them.
 function UI.Answer(name)
   if not ready() then return end
   win:Show()
+  searchTab()
   win.search:SetAnswering(name)
   win.search:Focus()
 end

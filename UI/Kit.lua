@@ -529,11 +529,17 @@ function K.Tag(parent)
   f.edges = T.Border(f, C.chip)
   f.label = T.Text(f, "medium", 11, C.muted)
   f.label:SetPoint("LEFT", 7, 0)
-  function f:Set(text, gold)
+  -- color: a theme color for label and border instead (the Planner's verdicts)
+  function f:Set(text, gold, color)
     if not text then self:Hide() return end
     self.label:SetText(text)
-    T.SetBorder(self.edges, gold and C.accentDim or C.chip)
-    T.SetColor(self.label, gold and C.accent or C.muted)
+    if color then
+      T.SetBorder(self.edges, { color[1] * 0.5, color[2] * 0.5, color[3] * 0.5 })
+      T.SetColor(self.label, color)
+    else
+      T.SetBorder(self.edges, gold and C.accentDim or C.chip)
+      T.SetColor(self.label, gold and C.accent or C.muted)
+    end
     self:SetWidth(math.ceil(self.label:GetUnboundedStringWidth() + 14))
     self:Show()
   end

@@ -161,6 +161,30 @@ local function assemble(head, clauses, room)
   return text
 end
 
+-- Pack parts (each " 2 [link],") after head over up to MAX_LINES lines, every one with real links; later lines
+-- start with "...". What doesn't fit the last line falls back to plain[i], then stops; tail goes last if it fits.
+-- Returns the lines and how many parts made it.
+local function pack(head, parts, plain, tail, room)
+  local lines, cur, used = {}, head, 0
+  for i = 1, #parts do
+    local part = parts[i]
+    if fits(room, cur .. part) then
+      cur = cur .. part
+    elseif #lines < MAX_LINES - 1 then
+      lines[#lines + 1] = cur          -- this line is full: the part starts the next one
+      cur = "..." .. part
+    elseif plain and fits(room, cur .. plain[i]) then
+      cur = cur .. plain[i]            -- last line: a plain name still fits
+    else
+      break
+    end
+    used = i
+  end
+  if tail and tail ~= "" and fits(room, cur .. tail) then cur = cur .. tail end
+  lines[#lines + 1] = cur
+  return lines, used
+end
+
 local function sortedDrops(itemId, ids)
   local list = {}
   for _, npc in ipairs(ids or {}) do list[#list + 1] = npc end
@@ -235,25 +259,8 @@ local function itemLine(id, room)
     if fits(room, head .. all .. makes) then return { head .. all .. makes } end
     local plainHead = (ns.Recipes.ItemName(id) or ("#" .. id)) .. " (" .. skill .. "):"
     if fits(room, plainHead .. all .. makes) then return { plainHead .. all .. makes } end
-    -- Too long for one line: the reagents go over up to MAX_LINES lines, every one with real links. Only what
-    -- still doesn't fit in the last line falls back to plain names.
-    local lines, cur = {}, head
-    for i = 1, n do
-      local part = parts[i]
-      if fits(room, cur .. part) then
-        cur = cur .. part
-      elseif #lines < MAX_LINES - 1 then
-        lines[#lines + 1] = cur          -- this line is full: the reagent starts the next one
-        cur = "..." .. part
-      elseif fits(room, cur .. plain[i]) then
-        cur = cur .. plain[i]            -- last line: a plain name still fits
-      else
-        break
-      end
-    end
-    if makes ~= "" and fits(room, cur .. makes) then cur = cur .. makes end
-    lines[#lines + 1] = cur
-    return lines
+    -- too long for one line: the reagents go over a few lines, with real links
+    return (pack(head, parts, plain, makes, room))
   end
   if #clauses == 0 then
     clauses[1] = function() return ": no drop, vendor or quest source known." end
@@ -340,6 +347,34 @@ local function questLine(id, room)
   return assemble(head, clauses, room)
 end
 
+-- The Planner's shopping list: what is still open to buy, farm or get from a vendor. "Still need: 9 [A], 2 [B]"
+local function planLines(room)
+  local PL = ns.Planner
+  local open = PL.Open(PL.Build(), { "buy", "farm", "vendor" })
+  if #open == 0 then return { "Shopping list: nothing left to get." } end
+  local head = "Still need:"
+  local parts, plain = {}, {}
+  for i, r in ipairs(open) do
+    local comma = i < #open and "," or ""
+    parts[i] = " " .. r.lack .. " " .. itemRef(r.item) .. comma
+    plain[i] = " " .. r.lack .. " [" .. (ns.Recipes.ItemName(r.item) or r.item) .. "]" .. comma
+  end
+  local lines, used = pack(head, parts, plain, nil, room)
+  if used < #open then
+    local more = (" +%d more"):format(#open - used)
+    if fits(room, lines[#lines] .. more) then lines[#lines] = lines[#lines] .. more end
+  end
+  return lines
+end
+
+-- every item link the shopping list will use
+local function planItems()
+  local PL = ns.Planner
+  local ids = {}
+  for _, r in ipairs(PL.Open(PL.Build(), { "buy", "farm", "vendor" })) do ids[#ids + 1] = r.item end
+  return ids
+end
+
 local function asLines(x)
   if type(x) == "string" then return { x } end
   return x
@@ -351,25 +386,31 @@ function S.Build(kind, id, key, callback)
   local room = budget(key)
   local cb = callback
   callback = function(x) cb(asLines(x)) end
-  if kind == "item" then
-    -- the item and, when crafted, its reagents: wait for every link the client can give
-    local ids = { id }
-    local rid = shareRecipe(id)
-    if rid then for _, r in ipairs(ns.Recipes.Get(rid).reagents) do ids[#ids + 1] = r[1] end end
+  -- items: wait for every link the client can give, then build
+  local function withLinks(ids, make)
     local waiting = 0
     for _, it in ipairs(ids) do
       if not U.ItemLink(it) and U.CanLoadItem(it) then waiting = waiting + 1 end
     end
-    if waiting == 0 then callback(itemLine(id, room)) return end
+    if waiting == 0 then callback(make()) return end
     local done = false
     for _, it in ipairs(ids) do
       if not U.ItemLink(it) and U.CanLoadItem(it) then
         U.WhenItemLoaded(it, function()
           waiting = waiting - 1
-          if waiting == 0 and not done then done = true; callback(itemLine(id, room)) end
+          if waiting == 0 and not done then done = true; callback(make()) end
         end)
       end
     end
+  end
+  if kind == "item" then
+    -- the item and, when crafted, its reagents
+    local ids = { id }
+    local rid = shareRecipe(id)
+    if rid then for _, r in ipairs(ns.Recipes.Get(rid).reagents) do ids[#ids + 1] = r[1] end end
+    withLinks(ids, function() return itemLine(id, room) end)
+  elseif kind == "plan" then
+    withLinks(planItems(), function() return planLines(room) end)
   elseif kind == "npc" then
     callback(npcLine(id, room))
   elseif kind == "object" then

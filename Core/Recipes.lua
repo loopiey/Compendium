@@ -260,9 +260,10 @@ end
   node = { item, need, have, lack, depth, key, recipe?, yield?, crafts?, skill?, open?, children = {node...} }
   have comes out of one shared pool, so an item used in two branches isn't counted twice. Crafted reagents
   break down for what you lack only. expand(node, parent) -> bool decides whether a crafted reagent breaks down
-  (default R.ExpandByDefault). totals = { [itemID] = { need, have, lack } } over the leaves (what to gather/buy). ]]
-function R.Tree(itemID, count, expand, recipeID)
-  local pool = {}
+  (default R.ExpandByDefault). totals = { [itemID] = { need, have, lack } } over the leaves (what to gather/buy).
+  pool: what is left of each item's Have, shared between several trees (the Planner's goals); fresh when nil. ]]
+function R.Tree(itemID, count, expand, recipeID, pool)
+  pool = pool or {}
   local function take(item, n)
     if pool[item] == nil then pool[item] = R.Have(item) end
     local got = math.min(pool[item], n)
