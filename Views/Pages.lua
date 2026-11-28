@@ -29,10 +29,7 @@ end
 P.Pct = pct
 
 -- where a drop chance comes from, for the row's tooltip
-local SOURCE_TIP = {
-  Wowhead = "Drop chance from Wowhead (carried by QuestieDB).",
-  CMaNGOS = "Drop chance from the CMaNGOS server database. Wowhead's number can differ a little.",
-}
+local SOURCE_TIP = { Wowhead = "Source: Wowhead", CMaNGOS = "Source: CMaNGOS" }
 local function withRate(e, rate, source)
   if e and rate then e.num = pct(rate); e.tip = SOURCE_TIP[source] end
   return e
@@ -303,6 +300,22 @@ local function craftRows(page, rows, id, state)
   return true
 end
 
+-- What BiSFinder (the same author's gear addon) says about an item, through its API: where it ranks for your talent
+-- tree (from BiSFinder's last ranking this session) and whether it is in your plan. nil when it says nothing.
+function P.BiSLine(id)
+  local api = _G.BiSFinderAPI
+  if type(api) ~= "table" or (tonumber(api.version) or 0) < 1 then return nil end
+  local okR, rank, slot, spec = pcall(api.Rank or error, id)
+  local okP, planned = pcall(api.PlanSlot or error, id)
+  if not okR then rank = nil end
+  if not okP then planned = nil end
+  local bits = {}
+  if rank then bits[#bits + 1] = ("#%d %s for %s"):format(rank, slot or "", spec or "your tree") end
+  if planned then bits[#bits + 1] = "in your plan" .. ((not rank and planned) and (" (" .. planned .. ")") or "") end
+  if #bits == 0 then return nil end
+  return "BiSFinder: " .. table.concat(bits, " · "), (rank == 1 or planned ~= nil)
+end
+
 local function itemPage(id, state)
   state = state or { open = {} }
   local info = D.Item(id)
@@ -312,6 +325,8 @@ local function itemPage(id, state)
   page.qualityKnown = q ~= nil
 
   local rows = page.rows
+  local bis, best = P.BiSLine(id)
+  if bis then note(rows, bis, best and "good" or nil) end
   local gather = R.Gather(id)
   page.gather = gather
   local objects = info.objectDrops or {}
@@ -720,7 +735,61 @@ local function bankPage(_, state)
   return page
 end
 
-local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage, bank = bankPage }
+---------------------------------------------------------------------------------------------------------------------
+-- Settings: one line of chips per setting. Everything here can also be done with a /db command.
+---------------------------------------------------------------------------------------------------------------------
+local function choice(rows, label, value, options, onPick)
+  local opts = {}
+  for _, o in ipairs(options) do opts[#opts + 1] = { key = o[1], label = o[2] } end
+  rows[#rows + 1] = { type = "filter", key = "setting", label = label, value = value, options = opts, onPick = onPick }
+end
+
+local function settingsPage()
+  local page = { kind = "settings", id = 0, title = "Settings", titleHex = "e6e8ec", rows = {}, noShare = true,
+    iconTexture = ns.PATH .. "Media\\Icon" }
+  page.subtitle = ns.NAME .. " " .. (ns.VERSION or "") .. " · saved for every character on this account"
+  local rows = page.rows
+  local db = ns.db
+
+  section(rows, "Opening it")
+  local key = GetBindingKey and GetBindingKey("COMPENDIUM_TOGGLE")
+  note(rows, key and ("Key: " .. key .. ". Change it in the game's Options, Keybindings, AddOns, Compendium.")
+    or "No key yet. Set one in the game's Options, Keybindings, AddOns, Compendium (also: look up the item under the mouse).")
+  choice(rows, "Minimap button", (db.minimap and db.minimap.hide) and "off" or "on",
+    { { "on", "Shown" }, { "off", "Hidden" } }, function(v) ns.MinimapButton.SetShown(v == "on") end)
+
+  section(rows, "Chat")
+  choice(rows, "Open chat links with", (db.openModifier or "SHIFT"):lower(),
+    { { "shift", "Shift-click" }, { "alt", "Alt-click" }, { "ctrl", "Ctrl-click" }, { "none", "Off" } },
+    function(v) db.openModifier = v:upper() end)
+  choice(rows, "Answer with Compendium", db.answerMenu and "on" or "off",
+    { { "on", "In the name menu" }, { "off", "Off" } }, function(v) db.answerMenu = (v == "on") end)
+
+  section(rows, "Planner")
+  choice(rows, "Tracker on screen", ns.TrackerShown() and "on" or "off",
+    { { "on", "Shown" }, { "off", "Hidden" } }, function(v) ns.SetTrackerShown(v == "on") end)
+  local gph = ns.Planner.GoldPerHour()
+  choice(rows, "Your gold per hour", gph,
+    { { 10 * 10000, "10g" }, { 25 * 10000, "25g" }, { 50 * 10000, "50g" }, { 100 * 10000, "100g" }, { 200 * 10000, "200g" } },
+    function(v) ns.Planner.SetGoldPerHour(v) end)
+  note(rows, "Buy or farm: the Planner buys when the AH costs less than the farming time is worth at this rate. "
+    .. "Any other amount: type it in the Planner's title bar (now " .. (R.Money(gph) or "?") .. ").")
+
+  section(rows, "Map pins")
+  choice(rows, "Size", db.pinSize or "medium",
+    { { "small", "Small" }, { "medium", "Medium" }, { "large", "Large" } }, function(v) db.pinSize = v; ns.Map.Refresh() end)
+  choice(rows, "Opacity", db.pinOpacity or 80,
+    { { 60, "60%" }, { 80, "80%" }, { 100, "100%" } }, function(v) db.pinOpacity = v; ns.Map.Refresh() end)
+
+  section(rows, "Drop chances")
+  note(rows, ns.Drops.Available() and "Wowhead's where QuestieDB has them (quest items), else the CMaNGOS database."
+    or "Only Wowhead's (quest items): install the Compendium_Drops folder for the rest.",
+    ns.Drops.Available() and nil or "warn")
+  return page
+end
+
+local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage, bank = bankPage,
+  settings = settingsPage }
 
 -- state: per page view state (craft tree open/closed, chosen recipe); kept by the view
 function P.Build(kind, id, state)

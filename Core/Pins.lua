@@ -7,18 +7,26 @@ local D, R = ns.Data, ns.Recipes
 local PN = {}
 ns.Pins = PN
 
--- legend order; shape names are the textures in Media/Pins
+-- legend order; shape names are the textures in Media/Pins. size: pixels at medium pin size. Shapes that fill their
+-- square (leaf, circle, square) are drawn smaller than the diamond so they look the same weight; herbs and ore,
+-- which come in hundreds, smallest.
 PN.TYPES = {
-  { key = "drop", label = "Drops it", shape = "diamond", color = "red" },
-  { key = "enemy", label = "Enemy", shape = "diamond", color = "red" },
-  { key = "npc", label = "NPC", shape = "diamond", color = "green" },
-  { key = "vendor", label = "Vendor", shape = "circle", color = "blue" },
-  { key = "object", label = "Object / chest", shape = "square", color = "teal" },
-  { key = "herb", label = "Herb", shape = "leaf", color = "green" },
-  { key = "ore", label = "Ore", shape = "hex", color = "orange" },
-  { key = "quest", label = "Quest giver", shape = "quest", color = "accent" },
-  { key = "turnin", label = "Turn in", shape = "questEnd", color = "accent" },
+  { key = "drop", label = "Drops it", shape = "diamond", color = "red", size = 18 },
+  { key = "enemy", label = "Enemy", shape = "diamond", color = "red", size = 18 },
+  { key = "npc", label = "NPC", shape = "diamond", color = "green", size = 18 },
+  { key = "vendor", label = "Vendor", shape = "circle", color = "blue", size = 14 },
+  { key = "object", label = "Object / chest", shape = "square", color = "teal", size = 14 },
+  { key = "herb", label = "Herb", shape = "leaf", color = "green", size = 12 },
+  { key = "ore", label = "Ore", shape = "hex", color = "orange", size = 13 },
+  { key = "quest", label = "Quest giver", shape = "quest", color = "accent", size = 18 },
+  { key = "turnin", label = "Turn in", shape = "questEnd", color = "accent", size = 18 },
 }
+
+-- settings: pin size and opacity
+PN.SIZES = { small = 0.8, medium = 1, large = 1.25 }
+PN.OPACITY = { [60] = 0.6, [80] = 0.8, [100] = 1 }
+function PN.Scale() return PN.SIZES[ns.db and ns.db.pinSize or "medium"] or 1 end
+function PN.Alpha() return PN.OPACITY[ns.db and ns.db.pinOpacity or 80] or 0.8 end
 PN.TYPE = {}
 for i, t in ipairs(PN.TYPES) do t.order = i; PN.TYPE[t.key] = t end
 

@@ -7,6 +7,20 @@ ns.UI = UI
 
 local win
 
+-- The game sizes a new frame on the frame after it is made: anything laid out in between measures 0 wide (and a font
+-- used for the first time measures 0 too). So one frame after the window opens, or after a tab builds its view, size
+-- text-sized widgets again and lay every view out again.
+local relayoutQueued = false
+local function relayoutNextFrame()
+  if relayoutQueued then return end
+  relayoutQueued = true
+  C_Timer.After(0, function()
+    relayoutQueued = false
+    K.RemeasureAll()
+    ns.Fire("RELAYOUT")
+  end)
+end
+
 local function build()
   ns.db.window = ns.db.window or {}
   win = K.Window(ns.NAME .. "MainWindow", {
@@ -17,6 +31,7 @@ local function build()
   win.tabs:Add("search", "Search")
   win.tabs:Add("planner", "Planner")
   win.tabs:Add("bank", "Bank")
+  win.tabs:Add("settings", "Settings")
 
   win.search = ns.SearchView.Create(win.body)
   win.search:SetPoint("TOPLEFT")
@@ -29,9 +44,9 @@ local function build()
 
   -- tabs: Search (search + page) or Planner, built the first time it opens
   -- Bank: bags, bank and mail of every character, as last seen (a page of its own, built on first open)
-  local plannerView, bankView
+  local plannerView, bankView, settingsView
   win.tabs.onSelect = function(key)
-    local planner, bank = key == "planner", key == "bank"
+    local planner, bank, settings = key == "planner", key == "bank", key == "settings"
     if planner and not plannerView then
       plannerView = ns.PlannerView.Create(win.body, win)
       plannerView:SetAllPoints(win.body)
@@ -42,6 +57,11 @@ local function build()
       bankView = ns.DetailView.Create(win.body)
       bankView:SetAllPoints(win.body)
       win.bank = bankView
+    end
+    if settings and not settingsView then
+      settingsView = ns.DetailView.Create(win.body)
+      settingsView:SetAllPoints(win.body)
+      win.settings = settingsView
     end
     if ns.SharePopup then ns.SharePopup.Hide() end
     if ns.GoalPopup then ns.GoalPopup.Hide() end
@@ -57,19 +77,20 @@ local function build()
         if bankView:IsCurrent("bank", 0) then bankView:Reload() else bankView:ShowPage("bank", 0) end
       end
     end
+    if settingsView then
+      settingsView:SetShown(settings)
+      if settings then settingsView:ShowPage("settings", 0) end
+    end
     ns.char.tab = key
+    if win:IsShown() then relayoutNextFrame() end   -- a view built just now (Bank, Planner) was laid out at 0 wide
   end
   local tab = ns.char.tab
-  win.tabs:Select((tab == "planner" or tab == "bank") and tab or "search")
+  win.tabs:Select((tab == "planner" or tab == "bank" or tab == "settings") and tab or "search")
 
   win:SetScript("OnShow", function()
     ns.Index.Build()
     win.search:OnWindowShown()
-    -- once drawn, size text-sized widgets again and lay out: a font still loading measures 0 on the first frame
-    C_Timer.After(0, function()
-      K.RemeasureAll()
-      ns.Fire("RELAYOUT")
-    end)
+    relayoutNextFrame()
   end)
   win:SetScript("OnHide", function()
     if ns.SharePopup then ns.SharePopup.Hide() end
@@ -123,6 +144,12 @@ function UI.ShowBank()
   win.tabs:Select("bank")
 end
 
+function UI.ShowSettings()
+  if not ready() then return end
+  win:Show()
+  win.tabs:Select("settings")
+end
+
 function UI.ShowPlanner()
   if not ready() then return end
   win:Show()
@@ -137,3 +164,62 @@ function UI.Answer(name)
   win.search:SetAnswering(name)
   win.search:Focus()
 end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Key bindings (Bindings.xml): Options > Keybindings > AddOns > Compendium
+---------------------------------------------------------------------------------------------------------------------
+BINDING_HEADER_COMPENDIUM = ns.NAME
+BINDING_NAME_COMPENDIUM_TOGGLE = "Open or close " .. ns.NAME
+BINDING_NAME_COMPENDIUM_LOOKUP = "Look up the item under the mouse"
+BINDING_NAME_COMPENDIUM_PLANNER = "Open the Planner"
+
+function Compendium_ToggleWindow() UI.Toggle() end
+function Compendium_ShowPlanner() UI.ShowPlanner() end
+
+-- the item in the tooltip showing now (bags, bank, loot, the auction house, a chat link...)
+local function hoveredItem()
+  local link
+  if TooltipUtil and TooltipUtil.GetDisplayedItem then
+    local ok, _, l = pcall(TooltipUtil.GetDisplayedItem, GameTooltip)
+    if ok then link = l end
+  end
+  if not link and GameTooltip.GetItem then
+    local ok, _, l = pcall(GameTooltip.GetItem, GameTooltip)
+    if ok then link = l end
+  end
+  if type(link) ~= "string" or not ns.Util.Readable(link) then return nil end
+  return tonumber(link:match("item:(%d+)"))
+end
+
+function Compendium_LookUpHovered()
+  if not GameTooltip:IsShown() then ns.Print("hover an item, then press the key.") return end
+  local id = hoveredItem()
+  if id then UI.Open("item", id) else ns.Print("hover an item, then press the key.") end
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- An entry in the game's Options > AddOns that leads to the Settings tab
+---------------------------------------------------------------------------------------------------------------------
+ns.Listen("LOADED", function()
+  if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
+  local T, K = ns.Theme, ns.Kit
+  local panel = CreateFrame("Frame")
+  panel:Hide()
+  local title = T.Text(panel, "semibold", 18, T.C.text)
+  title:SetPoint("TOPLEFT", 16, -16)
+  title:SetText(ns.NAME)
+  local text = T.Text(panel, "regular", 13, T.C.sub)
+  text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
+  text:SetWidth(520)
+  text:SetWordWrap(true)
+  text:SetText("Compendium's settings are in its own window: the Settings tab. /db settings opens it too.")
+  local open = K.Button(panel, "Open Compendium settings", "primary")
+  open:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -16)
+  open:SetScript("OnClick", function()
+    if InCombatLockdown() then ns.Print("after combat: /db settings") return end
+    if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
+    UI.ShowSettings()
+  end)
+  local category = Settings.RegisterCanvasLayoutCategory(panel, ns.NAME)
+  Settings.RegisterAddOnCategory(category)
+end)

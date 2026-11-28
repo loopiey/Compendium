@@ -98,6 +98,7 @@ local function help()
   ns.Print("/db plan  opens the Planner: everything you plan as one shopping list (add items with Add to Planner).")
   ns.Print("/db plan show|hide  the Planner tracker on your screen.  /db plan clear  empties the Planner.")
   ns.Print("/db bank  your bags, bank and mail, on every character, as you last saw them.")
+  ns.Print("/db settings  the Settings tab (keys: Options, Keybindings, AddOns, Compendium).")
   ns.Print("/db map clear  take Compendium's pins off the world map (\"Show on map\" on a page puts them there).")
   ns.Print("/db minimap on|off  the minimap button (now: " .. ((ns.db.minimap and ns.db.minimap.hide) and "off" or "on") .. ").")
   ns.Print("/db answer on|off  the \"Answer with " .. ns.NAME .. "\" entry when you right-click a name in chat (now: "
@@ -147,6 +148,8 @@ local function slash(msg)
     else
       help()
     end
+  elseif cmd == "settings" or cmd == "options" or cmd == "config" then
+    ns.UI.ShowSettings()
   elseif cmd == "map" then
     local v = (rest or ""):lower()
     if v == "clear" or v == "off" or v == "hide" then

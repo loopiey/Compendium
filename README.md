@@ -43,6 +43,10 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 
 **See it on the map.** *Show on map* on an item, NPC, object or quest page puts pins on the world map, shaped and colored by what they are: red diamonds for mobs that drop it, blue circles for vendors, teal squares for chests and objects, green leaves for herbs, orange hexagons for ore, a gold ! where a quest starts (and ? where it ends). The map opens on your zone when it has pins, else on the zone with the most. Hover a pin for who it is, how many spawn there and the drop chance; click it for a waypoint; shift-click it to put where it is in chat. Mobs inside a dungeon get one pin at the entrance. The legend in the map's corner turns each kind on or off, lists the zones with pins when the open map has none, and its x takes the pins off. The pins stay until you take them off, also after a reload.
 
+**Settings and keys.** The **Settings** tab holds every option: the minimap button, which click opens chat links, the *Answer with Compendium* menu entry, the Planner tracker, your gold per hour, and the size and opacity of map pins. Set keys in the game's Options > Keybindings > AddOns > Compendium: open or close the window, open the Planner, and **look up the item under the mouse** (hover an item in your bags, the auction house or loot, press the key, and its page opens).
+
+**With BiSFinder.** Item pages show where BiSFinder ranks the item for your talent tree and whether it is in your plan. In BiSFinder, right-click an item to open it here, shift-right-click to add it to the Planner.
+
 **Answer in chat.** *Share in chat* writes a ready answer with real item links into your chat box: Whisper, Party, Raid, Guild, Say, or the chat box you have open. You press Enter. A recipe fits in one line when it can; a long one takes a few, and the next line opens after you send one. Addons can't send chat lines on Forever, so the last step is always yours.
 
 **From chat to Compendium.**
@@ -59,6 +63,7 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 | `/db plan` | open the Planner |
 | `/db bank` | your bags, bank and mail on every character |
 | `/db map clear` | take Compendium's pins off the world map |
+| `/db settings` | the Settings tab |
 | `/db plan show` / `hide` | show or hide the Planner tracker on your screen |
 | `/db plan clear` | remove everything from the Planner |
 | `/db mod shift` / `alt` / `ctrl` / `none` | which key + click on a chat link opens it here |

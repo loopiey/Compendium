@@ -1,0 +1,12 @@
+<Bindings>
+  <!-- Options > Keybindings > AddOns > Compendium. The functions are in Views/Window.lua. -->
+  <Binding name="COMPENDIUM_TOGGLE" header="COMPENDIUM" category="ADDONS">
+    Compendium_ToggleWindow()
+  </Binding>
+  <Binding name="COMPENDIUM_LOOKUP" category="ADDONS">
+    Compendium_LookUpHovered()
+  </Binding>
+  <Binding name="COMPENDIUM_PLANNER" category="ADDONS">
+    Compendium_ShowPlanner()
+  </Binding>
+</Bindings>

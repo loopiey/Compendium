@@ -494,6 +494,13 @@ function K.IconBox(parent, size)
     end
   end
 
+  -- any texture, full size (the Settings page shows the addon's icon)
+  function f:SetTexture(tex)
+    reset()
+    self.icon:SetTexture(tex)
+    self.icon:Show()
+  end
+
   -- shape: "diamond", "circle", "square", "quest"
   function f:SetShape(shape, c)
     reset()

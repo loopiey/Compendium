@@ -229,7 +229,9 @@ end)
 ns.Listen("GOALS_CHANGED", refresh)
 ns.Listen("INVENTORY_CHANGED", refresh)
 
--- /db goals show|hide
+function ns.TrackerShown() return not settings().hidden end
+
+-- /db plan show|hide
 function ns.SetTrackerShown(shown)
   settings().hidden = not shown
   refresh()

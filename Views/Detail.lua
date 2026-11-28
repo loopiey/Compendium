@@ -142,6 +142,11 @@ local function makeRow(list, view)
   row.filter:SetHeight(24)
   row.filter.chips = {}
   row.filter:Hide()
+  -- a label before the chips (Settings)
+  row.flabel = T.Text(row, "regular", 12.5, C.num)
+  row.flabel:SetPoint("LEFT", 20, 0)
+  row.flabel:SetWidth(190)
+  row.flabel:Hide()
 
   makeTreeParts(row, view)
 
@@ -252,6 +257,7 @@ local function showParts(row, mode)
     row.tagText = nil
   end
   row.filter:SetShown(mode == "filter")
+  if mode ~= "filter" then row.flabel:Hide() end
   for _, b in pairs(row.sorts) do b:SetShown(mode == "sorthead") end
   row.srcHead:SetShown(head)
   row.have:SetShown(tree or head)
@@ -342,6 +348,11 @@ local function updateRow(row, it, view)
   elseif it.type == "filter" then
     showParts(row, "filter")
     row.line:Hide()
+    row.flabel:SetShown(it.label ~= nil)
+    row.flabel:SetText(it.label or "")
+    row.filter:ClearAllPoints()
+    row.filter:SetPoint("TOPLEFT", it.label and 220 or 20, -2)
+    row.filter:SetPoint("TOPRIGHT", -12, -2)
     local chips = row.filter.chips
     for i, opt in ipairs(it.options) do
       local chip = chips[i]
@@ -645,7 +656,9 @@ function V.Create(parent)
     empty:Hide()
     title:SetText(U.Color(page.titleHex or "e6e8ec", page.title))
     subtitle:SetText(page.subtitle or "")
-    if page.kind == "item" then
+    if page.iconTexture then
+      icon:SetTexture(page.iconTexture)
+    elseif page.kind == "item" then
       icon:SetItem(page.id, page.qualityKnown and page.titleHex or nil)
     else
       icon:SetShape(K.ShapeFor(page.shape.kind, page.shape.data))

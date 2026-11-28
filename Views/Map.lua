@@ -57,6 +57,10 @@ function Pin:OnAcquired(p)
   self:SetPosition(p.x, p.y)
   local t = PN.TYPE[p.e.type] or PN.TYPE.object
   local c = C[t.color] or C.accent
+  local size = (t.size or PIN_SIZE) * PN.Scale()
+  self:SetSize(size, size)
+  self.glow:SetSize(size * 2, size * 2)
+  self:SetAlpha(PN.Alpha())
   self.tex:SetTexture(TEX .. t.shape)
   self.tex:SetVertexColor(c[1], c[2], c[3])
   self.glow:SetVertexColor(c[1], c[2], c[3], 0.9)
@@ -72,6 +76,7 @@ function Pin:OnMouseEnter()
   local p = self.p
   if not p then return end
   self.glow:Show()
+  self:SetAlpha(1)
   local e = p.e
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:SetText(e.name, 1, 1, 1)
@@ -100,6 +105,7 @@ end
 
 function Pin:OnMouseLeave()
   self.glow:Hide()
+  self:SetAlpha(PN.Alpha())
   if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 end
 
