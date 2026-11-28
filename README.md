@@ -6,6 +6,8 @@ Type **`/db`** to open it.
 
 ## What it does
 
+Open it with `/db` or the minimap button.
+
 **Search everything.** Items, NPCs, objects and quests, by name or by ID (`#12345`). The chips filter by type.
 
 **See where things come from.** Every item page lists its sources:
@@ -37,6 +39,8 @@ Open each profession window once per character, and Compendium remembers which r
 
 Each line shows need, have, what buying costs, the verdict, and one line why. Set **your gold per hour** in the title bar: the Planner buys when the AH price is lower than what the farming time is worth to you, and farms when it isn't. Farm times are rough estimates from the best drop chance (or how common a herb or vein is) and are always called "about". Check a line once it's handled: it leaves the totals, the share and the AH search. *Share list in chat* sends what you still need. *Search AH for "Buy"* searches the open auction house with Auctionator; away from the AH it makes an Auctionator shopping list named Compendium for your next visit.
 
+**Your bank, offline.** The **Bank** tab shows the bags, bank and mailbox of every character on your account, as you last saw them: the bank each time you open it, the mailbox each time you open it, bags whenever they change. Mail shows when the first letter expires. *Have* counts your bags, bank and mail everywhere, even away from the bank, and item tooltips in Compendium list which of your other characters hold the item.
+
 **Answer in chat.** *Share in chat* writes a ready answer with real item links into your chat box: Whisper, Party, Raid, Guild, Say, or the chat box you have open. You press Enter. A recipe fits in one line when it can; a long one takes a few, and the next line opens after you send one. Addons can't send chat lines on Forever, so the last step is always yours.
 
 **From chat to Compendium.**
@@ -50,9 +54,11 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 | `/db` | open or close the window |
 | `/db <name>` | search for it |
 | `/db plan` | open the Planner |
+| `/db bank` | your bags, bank and mail on every character |
 | `/db plan show` / `hide` | show or hide the Planner tracker on your screen |
 | `/db plan clear` | remove everything from the Planner |
 | `/db mod shift` / `alt` / `ctrl` / `none` | which key + click on a chat link opens it here |
+| `/db minimap on` / `off` | the minimap button (left-click: open, right-click: Planner, drag to move) |
 | `/db answer on` / `off` | the *Answer with Compendium* entry on chat names |
 
 ## Install

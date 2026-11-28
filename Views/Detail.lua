@@ -151,7 +151,7 @@ local function makeRow(list, view)
     if it and it.type == "section" then
       self.foldR:SetColor(C.text); self.foldD:SetColor(C.text)
       T.SetColor(self.title, C.text)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      K.TooltipAtCursor(self)
       GameTooltip:SetText(it.folded and "Click to show this list" or "Click to fold this list", 1, 1, 1)
       GameTooltip:Show()
       return
@@ -159,14 +159,15 @@ local function makeRow(list, view)
     if not it or (it.type ~= "entry" and it.type ~= "tree") then return end
     if it.kind ~= "zone" then self.hl:Show() end
     if it.kind == "item" then
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      K.TooltipAtCursor(self)
       GameTooltip:SetItemByID(it.id)
       if self.tagText and self.tagText ~= "" then
         GameTooltip:AddLine("Source: " .. self.tagText, 0.88, 0.71, 0.3, true)
       end
+      ns.Inventory.AddTooltipLines(it.id, function(text, r, g, b) GameTooltip:AddLine(text, r, g, b) end)
       GameTooltip:Show()
     elseif it.kind == "recipe" then
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      K.TooltipAtCursor(self)
       GameTooltip:SetText("Show the tree for this recipe instead", 1, 1, 1)
       GameTooltip:Show()
     end
@@ -239,15 +240,17 @@ local function updateTreeRow(row, it, view)
   if not q then U.WhenItemLoaded(node.item, function() view:QueueRefresh() end) end
   local text = hex and U.Color(hex, it.name) or it.name
   text = ("|T%s:16:16:0:0:64:64:5:59:5:59|t  "):format(U.ItemIcon(node.item)) .. text
-  if node.recipe and node.open and node.crafts then
+  if node.recipe and node.open and node.crafts and not node.coveredBreakdown and not node.covered then
     text = text .. U.Color(C.dim.hex, ("  craft %d"):format(node.crafts))
-  elseif node.recipe and node.lack == 0 then
+  elseif node.recipe and node.lack == 0 and not node.covered then
     text = text .. U.Color(C.dim.hex, "  you have enough")
   end
   row.tname:SetText(text)
 
-  row.chev.right:SetShown(node.recipe ~= nil and not node.open)
-  row.chev.down:SetShown(node.recipe ~= nil and node.open)
+  -- the arrow shows what you see: down only when its reagents are listed under it
+  local shown = node.open and #node.children > 0
+  row.chev.right:SetShown(node.recipe ~= nil and not shown)
+  row.chev.down:SetShown(node.recipe ~= nil and shown)
   row.chev:EnableMouse(node.recipe ~= nil)
 
   placeTags(row, it.tags)
@@ -259,6 +262,10 @@ local function updateTreeRow(row, it, view)
   else
     row.ah:SetText(U.Color(C.dim.hex, "?"))
   end
+  -- reagents of something you already have enough of: shown for reference, greyed
+  local a = node.covered and 0.5 or 1
+  for _, fs in ipairs({ row.qty, row.tname, row.have, row.ah, row.tmore }) do fs:SetAlpha(a) end
+  for _, box in ipairs(row.ttags) do box:SetAlpha(a) end
 end
 
 local function updateRow(row, it, view)
@@ -311,6 +318,7 @@ local function updateRow(row, it, view)
       chip:SetActive(opt.key == it.value)
       chip.onPick = function()
         if it.key == "drops" then P.SetDropFilter(opt.key) end
+        if it.onPick then it.onPick(opt.key) end
         view:Reload()
       end
       chip:Show()
@@ -335,6 +343,10 @@ local function updateRow(row, it, view)
     showParts(row, "entry")
     row.line:Show()
     local name = it.name
+    if it.liveName then   -- items the data has no name for: the client's, once loaded
+      local n = R.ItemName(it.id) or U.GetItemInfo(it.id)
+      if type(n) == "string" then name = n end
+    end
     if it.kind == "item" then
       local q = U.ItemQuality(it.id)
       local hex = q and U.QualityHex(q)
@@ -566,6 +578,7 @@ function V.Create(parent)
     end
     back:SetEnabled(#history > 0)
     placeButtons(page.kind == "item" and page.id or nil)
+    share:SetShown(not page.noShare)
     if page.totals then
       totals:Set(page.totals)
       totals:Show()
@@ -648,7 +661,7 @@ function V.Create(parent)
   -- open or close a crafted reagent's recipe in the tree
   function f:Toggle(node)
     if not page then return end
-    stateFor(page.kind, page.id).open[node.key] = not node.open
+    stateFor(page.kind, page.id).open[node.key] = not (node.open and #node.children > 0)
     load(page.kind, page.id, true, true)
   end
 
@@ -701,7 +714,8 @@ function V.Create(parent)
   end)
 
   -- bags change what you have; only pages with a craft tree show it
-  ns.On("BAG_UPDATE_DELAYED", function() if page and page.tree then f:Reload() end end)
+  ns.On("BAG_UPDATE_DELAYED", function() if page and (page.tree or page.kind == "bank") then f:Reload() end end)
+  ns.Listen("INVENTORY_CHANGED", function() if page and (page.tree or page.kind == "bank") then f:Reload() end end)
   ns.Listen("KNOWN_CHANGED", function() if page and page.recipe then f:Reload() end end)
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
   if api and api.RegisterForDBUpdate then

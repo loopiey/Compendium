@@ -78,4 +78,5 @@ G.Check = check
 
 ns.Listen("LOADED", function()
   ns.On("BAG_UPDATE_DELAYED", check)
+  ns.Listen("INVENTORY_CHANGED", check)
 end)

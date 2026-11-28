@@ -25,6 +25,11 @@ local function tooltipOff(self)
   if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 end
 
+-- A tooltip for a wide row: next to the mouse (the game moves it with the cursor), not at the row's far edge.
+function K.TooltipAtCursor(owner)
+  GameTooltip:SetOwner(owner, "ANCHOR_CURSOR_RIGHT", 16, -12)
+end
+
 ---------------------------------------------------------------------------------------------------------------------
 -- Line glyphs drawn with textures (close X, chevrons, plus)
 ---------------------------------------------------------------------------------------------------------------------

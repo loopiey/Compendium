@@ -16,6 +16,7 @@ local function build()
 
   win.tabs:Add("search", "Search")
   win.tabs:Add("planner", "Planner")
+  win.tabs:Add("bank", "Bank")
 
   win.search = ns.SearchView.Create(win.body)
   win.search:SetPoint("TOPLEFT")
@@ -27,26 +28,39 @@ local function build()
   win.detail:SetPoint("BOTTOMRIGHT")
 
   -- tabs: Search (search + page) or Planner, built the first time it opens
-  local plannerView
+  -- Bank: bags, bank and mail of every character, as last seen (a page of its own, built on first open)
+  local plannerView, bankView
   win.tabs.onSelect = function(key)
-    local planner = key == "planner"
+    local planner, bank = key == "planner", key == "bank"
     if planner and not plannerView then
       plannerView = ns.PlannerView.Create(win.body, win)
       plannerView:SetAllPoints(win.body)
       plannerView:Hide()
       win.planner = plannerView
     end
+    if bank and not bankView then
+      bankView = ns.DetailView.Create(win.body)
+      bankView:SetAllPoints(win.body)
+      win.bank = bankView
+    end
     if ns.SharePopup then ns.SharePopup.Hide() end
     if ns.GoalPopup then ns.GoalPopup.Hide() end
-    win.search:SetShown(not planner)
-    win.detail:SetShown(not planner)
+    win.search:SetShown(key == "search")
+    win.detail:SetShown(key == "search")
     if plannerView then
       plannerView:SetShown(planner)
       plannerView.gold:SetShown(planner)
     end
+    if bankView then
+      bankView:SetShown(bank)
+      if bank then
+        if bankView:IsCurrent("bank", 0) then bankView:Reload() else bankView:ShowPage("bank", 0) end
+      end
+    end
     ns.char.tab = key
   end
-  win.tabs:Select(ns.char.tab == "planner" and "planner" or "search")
+  local tab = ns.char.tab
+  win.tabs:Select((tab == "planner" or tab == "bank") and tab or "search")
 
   win:SetScript("OnShow", function()
     ns.Index.Build()
@@ -101,6 +115,12 @@ function UI.Search(text)
   win:Show()
   searchTab()
   win.search:SetQuery(text)
+end
+
+function UI.ShowBank()
+  if not ready() then return end
+  win:Show()
+  win.tabs:Select("bank")
 end
 
 function UI.ShowPlanner()

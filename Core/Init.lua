@@ -97,6 +97,8 @@ local function help()
     .. ns.db.openModifier:lower() .. ").")
   ns.Print("/db plan  opens the Planner: everything you plan as one shopping list (add items with Add to Planner).")
   ns.Print("/db plan show|hide  the Planner tracker on your screen.  /db plan clear  empties the Planner.")
+  ns.Print("/db bank  your bags, bank and mail, on every character, as you last saw them.")
+  ns.Print("/db minimap on|off  the minimap button (now: " .. ((ns.db.minimap and ns.db.minimap.hide) and "off" or "on") .. ").")
   ns.Print("/db answer on|off  the \"Answer with " .. ns.NAME .. "\" entry when you right-click a name in chat (now: "
     .. (ns.db.answerMenu and "on" or "off") .. ").")
 end
@@ -126,6 +128,16 @@ local function slash(msg)
       ns.Print(n == 1 and "removed 1 item from the Planner." or ("removed %d items from the Planner."):format(n))
     elseif v == "" then
       ns.UI.ShowPlanner()
+    else
+      help()
+    end
+  elseif cmd == "bank" or cmd == "mail" or cmd == "bags" then
+    ns.UI.ShowBank()
+  elseif cmd == "minimap" then
+    local v = (rest or ""):lower()
+    if v == "on" or v == "off" then
+      ns.MinimapButton.SetShown(v == "on")
+      ns.Print("minimap button: " .. v)
     else
       help()
     end

@@ -79,7 +79,7 @@ local function makeGoalRow(list, view)
   row:SetScript("OnEnter", function(self)
     self.hl:Show()
     if not self.item then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    K.TooltipAtCursor(self)
     GameTooltip:SetItemByID(self.item.item)
     GameTooltip:AddLine("Click: open its page  ·  Change the count with its In Planner button", 0.6, 0.64, 0.7, true)
     GameTooltip:Show()
@@ -186,11 +186,12 @@ local function makeRow(list, view)
     if not it or it.type ~= "row" then return end
     self.hl:Show()
     local r = it.r
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    K.TooltipAtCursor(self)
     GameTooltip:SetItemByID(r.item)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(it.verdict .. ": " .. (r.why or ""), 0.88, 0.71, 0.3, true)
     if r.cost and r.lack > 0 then GameTooltip:AddLine(("Buying %d: %s"):format(r.lack, R.Money(r.cost)), 0.8, 0.82, 0.86) end
+    ns.Inventory.AddTooltipLines(r.item, function(text, cr, cg, cb) GameTooltip:AddLine(text, cr, cg, cb) end)
     local age = r.group ~= "vendor" and R.AuctionAge(r.item)
     if age then
       GameTooltip:AddLine("AH price seen " .. (age == 0 and "today" or age == 1 and "yesterday" or (age .. " days ago")),
@@ -518,6 +519,7 @@ function V.Create(parent, win)
   ns.Listen("AH_CHANGED", function() if f:IsVisible() then paintAH() end end)
   ns.On("BAG_UPDATE_DELAYED", changed)
   ns.On("SKILL_LINES_CHANGED", changed)
+  ns.Listen("INVENTORY_CHANGED", changed)
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
   if api and api.RegisterForDBUpdate then pcall(api.RegisterForDBUpdate, ns.NAME .. "Planner", changed) end
 

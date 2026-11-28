@@ -227,6 +227,7 @@ ns.Listen("LOADED", function()
   ns.On("BAG_UPDATE_DELAYED", refresh)
 end)
 ns.Listen("GOALS_CHANGED", refresh)
+ns.Listen("INVENTORY_CHANGED", refresh)
 
 -- /db goals show|hide
 function ns.SetTrackerShown(shown)

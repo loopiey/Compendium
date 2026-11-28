@@ -2,4 +2,5 @@ package-as: Compendium
 
 ignore:
   - tools
+  - Media/Logo.png
   - .gitignore

@@ -244,7 +244,7 @@ local function craftRows(page, rows, id, state)
     local o = state.open[node.key]
     if o ~= nil then return o end
     return R.ExpandByDefault(parent.skill, node.recipe)
-  end, rid)
+  end, rid, nil, function(node) return state.open[node.key] == true end)
   page.tree = root
 
   section(rows, "Crafted from", nil, "click a reagent to open it · the arrow opens its own recipe")
@@ -578,7 +578,71 @@ local function questPage(id)
   return page
 end
 
-local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage }
+---------------------------------------------------------------------------------------------------------------------
+-- Bags, bank and mail of a character, as last seen
+---------------------------------------------------------------------------------------------------------------------
+local function clientName(id)
+  local name = U.GetItemInfo(id)
+  return type(name) == "string" and name or nil
+end
+
+local function bankPage(_, state)
+  local INV = ns.Inventory
+  local chars = INV.Characters()
+  local sel = state.char
+  if not sel or not INV.Get(sel) then sel = INV.me end
+  local rec = INV.Get(sel) or {}
+  local mine = sel == INV.me
+  local who = rec.name or "this character"
+  local page = { kind = "bank", id = 0, title = "Bags, bank and mail", titleHex = "e6e8ec", rows = {},
+    shape = { kind = "object" }, noShare = true }
+  local rows = page.rows
+
+  if #chars > 1 then
+    local options = {}
+    for _, c in ipairs(chars) do options[#options + 1] = { key = c.key, label = c.name } end
+    rows[#rows + 1] = { type = "filter", key = "char", value = sel, options = options,
+      onPick = function(k) state.char = k end }
+  end
+
+  for _, place in ipairs(INV.PLACES) do
+    local items = rec[place]
+    local list = {}
+    for id, n in pairs(items or {}) do list[#list + 1] = { id = id, n = n } end
+    for _, e in ipairs(list) do e.name = R.ItemName(e.id) or clientName(e.id) or ("Item #" .. e.id) end
+    table.sort(list, function(a, b) if a.name ~= b.name then return a.name < b.name end return a.id < b.id end)
+    local hint
+    if place == "bags" then
+      hint = mine and "now" or (rec.bagsTime and ("seen " .. INV.Ago(rec.bagsTime)))
+    elseif place == "bank" then
+      hint = rec.bankTime and ("seen " .. INV.Ago(rec.bankTime))
+    else
+      hint = rec.mailTime and ("seen " .. INV.Ago(rec.mailTime))
+      if rec.mailExpires and #list > 0 then
+        local days = math.floor((rec.mailExpires - time()) / 86400)
+        hint = (hint and (hint .. " · ") or "") .. (days <= 0 and "some mail expires today" or ("first mail expires in %d days"):format(days))
+      end
+    end
+    section(rows, INV.LABEL[place], #list, hint)
+    if not items then
+      note(rows, place == "bank" and ("Open your bank on " .. who .. " once and it shows here.")
+        or place == "mail" and ("Open your mailbox on " .. who .. " once and it shows here.")
+        or ("Log in on " .. who .. " once."))
+    elseif #list == 0 then
+      note(rows, "Empty.")
+    else
+      for _, e in ipairs(list) do
+        local entry = itemEntry(e.id, nil, tostring(e.n)) or { type = "entry", kind = "item", id = e.id, num = tostring(e.n) }
+        entry.name, entry.liveName = e.name, true
+        rows[#rows + 1] = entry
+      end
+    end
+  end
+  page.subtitle = who .. (rec.realm and (" · " .. rec.realm) or "") .. " · as you last saw them · click an item to open it"
+  return page
+end
+
+local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage, bank = bankPage }
 
 -- state: per page view state (craft tree open/closed, chosen recipe); kept by the view
 function P.Build(kind, id, state)

@@ -167,11 +167,27 @@ end)
 ---------------------------------------------------------------------------------------------------------------------
 -- Have and prices
 ---------------------------------------------------------------------------------------------------------------------
--- bags and bank of this character (alts come with Syndicator later)
-function R.Have(itemID)
+local function itemCount(itemID, bank)
   local count = (C_Item and C_Item.GetItemCount) or GetItemCount
-  local n = count and count(itemID, true, false, true) or 0
-  return type(n) == "number" and n or 0
+  local n = count and count(itemID, bank, false, bank) or 0
+  return (type(n) == "number" and U.Readable(n)) and n or 0
+end
+
+-- in your bags now
+function R.BagCount(itemID) return itemCount(itemID, false) end
+
+-- in your bank: what the client knows, or what Compendium saw on your last visit, whichever is more (the bank only
+-- changes while it is open, and then the saved copy is fresh)
+function R.BankCount(itemID)
+  local client = itemCount(itemID, true) - itemCount(itemID, false)
+  local saved = ns.Inventory and ns.Inventory.Bank(itemID) or 0
+  return math.max(client, saved, 0)
+end
+
+-- what this character has: bags, bank and mailbox (alts are listed apart, they don't count)
+function R.Have(itemID)
+  local mail = ns.Inventory and ns.Inventory.Mail(itemID) or 0
+  return R.BagCount(itemID) + R.BankCount(itemID) + mail
 end
 
 local CALLER = ns.NAME
@@ -270,8 +286,10 @@ end
   have comes out of one shared pool, so an item used in two branches isn't counted twice. Crafted reagents
   break down for what you lack only. expand(node, parent) -> bool decides whether a crafted reagent breaks down
   (default R.ExpandByDefault). totals = { [itemID] = { need, have, lack } } over the leaves (what to gather/buy).
-  pool: what is left of each item's Have, shared between several trees (the Planner's goals); fresh when nil. ]]
-function R.Tree(itemID, count, expand, recipeID, pool)
+  pool: what is left of each item's Have, shared between several trees (the Planner's goals); fresh when nil.
+  showCovered(node) -> bool: an open reagent you already have enough of still shows its recipe (the item page, when
+  you open it yourself). Those reagents are covered = true: greyed, nothing lacks, and they stay out of totals. ]]
+function R.Tree(itemID, count, expand, recipeID, pool, showCovered)
   pool = pool or {}
   local function take(item, n)
     if pool[item] == nil then pool[item] = R.Have(item) end
@@ -287,11 +305,13 @@ function R.Tree(itemID, count, expand, recipeID, pool)
   end
 
   local root
-  local function build(item, need, depth, path, parent, forced)
-    local node = { item = item, need = need, children = {}, depth = depth }
+  local function build(item, need, depth, path, parent, forced, covered)
+    local node = { item = item, need = need, children = {}, depth = depth, covered = covered or nil }
     node.key = parent and (parent.key .. "/" .. item) or tostring(item)   -- stable path, for open/closed state
     if depth == 0 then
       node.have, node.lack = 0, need      -- the goal itself: make all of it
+    elseif covered then
+      node.have, node.lack = math.min(R.Have(item), need), 0   -- shown only: takes nothing from the pool
     else
       node.have = take(item, need)
       node.lack = need - node.have
@@ -312,9 +332,18 @@ function R.Tree(itemID, count, expand, recipeID, pool)
           node.children[#node.children + 1] = build(r[1], r[2] * node.crafts, depth + 1, path, node)
         end
         path[item] = nil
+      elseif open and node.lack == 0 and showCovered and showCovered(node) then
+        -- you have enough: what it is made of, for one batch of what you need, greyed
+        node.crafts = math.ceil(node.need / math.max(rec.out[2], 1))
+        node.coveredBreakdown = true
+        path[item] = true
+        for _, r in ipairs(rec.reagents) do
+          node.children[#node.children + 1] = build(r[1], r[2] * node.crafts, depth + 1, path, node, nil, true)
+        end
+        path[item] = nil
       end
     end
-    if #node.children == 0 and depth > 0 then addTotal(node) end
+    if depth > 0 and not node.covered and (#node.children == 0 or node.coveredBreakdown) then addTotal(node) end
     return node
   end
   root = build(itemID, count or 1, 0, {}, nil, recipeID)

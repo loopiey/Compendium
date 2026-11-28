@@ -1,0 +1,208 @@
+-- What every character of the account carries: bags, bank and mailbox, saved when you last saw them (bags when they
+-- change, the bank while it is open, the mailbox while it is open). Have = bags + bank + mail of this character.
+-- Read from events only; nothing runs in the background.
+local _, ns = ...
+
+local U = ns.Util
+local INV = {}
+ns.Inventory = INV
+
+INV.PLACES = { "bags", "bank", "mail" }
+INV.LABEL = { bags = "Bags", bank = "Bank", mail = "Mail" }
+
+local me                      -- this character's record
+local bankOpen, mailOpen = false, false
+
+local function key(name, realm) return (realm or "?") .. "-" .. (name or "?") end
+
+local function store()
+  ns.db.inventory = ns.db.inventory or {}
+  return ns.db.inventory
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Reading containers and the mailbox
+---------------------------------------------------------------------------------------------------------------------
+local function numSlots(bag)
+  local CC = C_Container
+  local f = (CC and CC.GetContainerNumSlots) or GetContainerNumSlots
+  local n = f and f(bag)
+  return (type(n) == "number" and U.Readable(n)) and n or 0
+end
+
+local function slotItem(bag, slot)
+  local CC = C_Container
+  if CC and CC.GetContainerItemInfo then
+    local info = CC.GetContainerItemInfo(bag, slot)
+    if info then return info.itemID, info.stackCount end
+    return nil
+  end
+  if GetContainerItemInfo then
+    local _, count, _, _, _, _, _, _, _, id = GetContainerItemInfo(bag, slot)
+    return id, count
+  end
+end
+
+local function readBags(bags)
+  local out = {}
+  for _, bag in ipairs(bags) do
+    for slot = 1, numSlots(bag) do
+      local id, count = slotItem(bag, slot)
+      if type(id) == "number" and type(count) == "number" and U.Readable(id) and U.Readable(count) then
+        out[id] = (out[id] or 0) + count
+      end
+    end
+  end
+  return out
+end
+
+local function bagIDs()
+  local list = {}
+  for b = 0, (NUM_BAG_SLOTS or 4) do list[#list + 1] = b end
+  return list
+end
+
+local function bankIDs()
+  local list = { BANK_CONTAINER or -1 }
+  local first = (NUM_BAG_SLOTS or 4) + 1
+  for b = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do list[#list + 1] = b end
+  return list
+end
+
+local function readMail()
+  local out, soonest = {}, nil
+  local n = GetInboxNumItems and GetInboxNumItems() or 0
+  if type(n) ~= "number" or not U.Readable(n) then return out end
+  for i = 1, n do
+    local daysLeft = select(7, GetInboxHeaderInfo(i))
+    local any = false
+    for a = 1, (ATTACHMENTS_MAX_RECEIVE or 12) do
+      local _, id, _, count = GetInboxItem(i, a)
+      if type(id) == "number" and type(count) == "number" and U.Readable(id) and U.Readable(count) then
+        out[id] = (out[id] or 0) + count
+        any = true
+      end
+    end
+    if any and type(daysLeft) == "number" and U.Readable(daysLeft) then
+      local at = time() + daysLeft * 86400
+      if not soonest or at < soonest then soonest = at end
+    end
+  end
+  return out, soonest
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Saving
+---------------------------------------------------------------------------------------------------------------------
+local function fire() ns.Fire("INVENTORY_CHANGED") end
+
+local function saveBags()
+  if not me then return end
+  me.bags, me.bagsTime = readBags(bagIDs()), time()
+end
+
+local function saveBank()
+  if not me or not bankOpen then return end
+  me.bank, me.bankTime = readBags(bankIDs()), time()
+  fire()
+end
+
+local function saveMail()
+  if not me or not mailOpen then return end
+  me.mail, me.mailExpires = readMail()
+  me.mailTime = time()
+  fire()
+end
+
+ns.Listen("LOADED", function()
+  local name, realm = UnitName("player"), GetRealmName and GetRealmName()
+  if not U.Readable(name) or not U.Readable(realm) then return end
+  local all = store()
+  local k = key(name, realm)
+  all[k] = all[k] or {}
+  me = all[k]
+  me.name, me.realm = name, realm
+  local _, class = UnitClass("player")
+  me.class = U.Readable(class) and class or me.class
+  local faction = UnitFactionGroup("player")
+  me.faction = U.Readable(faction) and faction or me.faction
+  INV.me = k
+
+  ns.On("PLAYER_ENTERING_WORLD", saveBags)
+  ns.On("BAG_UPDATE_DELAYED", function()
+    saveBags()
+    if bankOpen then saveBank() end
+  end)
+  ns.On("BANKFRAME_OPENED", function() bankOpen = true; saveBank() end)
+  ns.On("BANKFRAME_CLOSED", function() bankOpen = false end)
+  ns.On("PLAYERBANKSLOTS_CHANGED", saveBank)
+  ns.On("MAIL_SHOW", function() mailOpen = true end)
+  ns.On("MAIL_INBOX_UPDATE", function() mailOpen = true; saveMail() end)
+  ns.On("MAIL_CLOSED", function() saveMail(); mailOpen = false end)
+end)
+
+---------------------------------------------------------------------------------------------------------------------
+-- Reading it back
+---------------------------------------------------------------------------------------------------------------------
+-- characters with something saved, this one first, then by name: { key, name, realm, class, record }
+function INV.Characters()
+  local list = {}
+  for k, rec in pairs(ns.db and ns.db.inventory or {}) do
+    list[#list + 1] = { key = k, name = rec.name or k, realm = rec.realm, class = rec.class, record = rec }
+  end
+  table.sort(list, function(a, b)
+    if (a.key == INV.me) ~= (b.key == INV.me) then return a.key == INV.me end
+    return a.name < b.name
+  end)
+  return list
+end
+
+function INV.Get(k) return ns.db and ns.db.inventory and ns.db.inventory[k or INV.me] end
+
+-- bank and mail of this character from the last visit (bags are always live)
+function INV.Bank(itemID) return me and me.bank and me.bank[itemID] or 0 end
+function INV.Mail(itemID) return me and me.mail and me.mail[itemID] or 0 end
+function INV.BankSeen() return me and me.bankTime end
+function INV.MailSeen() return me and me.mailTime end
+
+-- other characters holding itemID: { { name, realm, count, class } }, most first
+function INV.Alts(itemID)
+  local out = {}
+  for k, rec in pairs(ns.db and ns.db.inventory or {}) do
+    if k ~= INV.me then
+      local n = 0
+      for _, place in ipairs(INV.PLACES) do n = n + (rec[place] and rec[place][itemID] or 0) end
+      if n > 0 then out[#out + 1] = { name = rec.name or k, realm = rec.realm, count = n, class = rec.class } end
+    end
+  end
+  table.sort(out, function(a, b) return a.count > b.count end)
+  return out
+end
+
+-- "today", "yesterday", "3 days ago", "2 h ago"
+function INV.Ago(t)
+  if not t then return nil end
+  local s = math.max(0, time() - t)
+  if s < 3600 then return "just now" end
+  if s < 86400 then return ("%d h ago"):format(math.floor(s / 3600)) end
+  local d = math.floor(s / 86400)
+  return d == 1 and "yesterday" or ("%d days ago"):format(d)
+end
+
+-- Tooltip lines for an item: where you have it, when each place was seen, and alts. add(text, r, g, b)
+function INV.AddTooltipLines(itemID, add)
+  local bags = ns.Recipes.BagCount(itemID)
+  local bank, mail = ns.Recipes.BankCount(itemID), INV.Mail(itemID)
+  if bags + bank + mail > 0 then
+    local parts = {}
+    if bags > 0 then parts[#parts + 1] = "Bags " .. bags end
+    if bank > 0 then parts[#parts + 1] = "Bank " .. bank .. (INV.BankSeen() and (" (seen " .. INV.Ago(INV.BankSeen()) .. ")") or "") end
+    if mail > 0 then parts[#parts + 1] = "Mail " .. mail end
+    add(table.concat(parts, "  ·  "), 0.8, 0.82, 0.86)
+  end
+  local alts = INV.Alts(itemID)
+  for i = 1, math.min(#alts, 4) do
+    add(("%s: %d"):format(alts[i].name, alts[i].count), 0.6, 0.64, 0.7)
+  end
+  if #alts > 4 then add(("+%d more characters"):format(#alts - 4), 0.6, 0.64, 0.7) end
+end
