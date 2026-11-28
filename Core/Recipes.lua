@@ -40,6 +40,34 @@ function R.UsedIn(itemID)
   return usedIn[itemID]
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- Gathered materials: herbs, ore, leather, enchanting materials (by item class, from the client tables)
+---------------------------------------------------------------------------------------------------------------------
+R.GATHER_SKILL = { herb = "Herbalism", ore = "Mining", skin = "Skinning", de = "Disenchant" }
+
+-- Does this recipe only turn one gathered thing into another (ore into a bar, scraps into leather, small shards
+-- into a large one)? Then the item still counts as gathered. One reagent only: the client files salt under
+-- leather too, and hide + salt is a real Leatherworking craft. (Bronze from copper and tin is a Mining recipe,
+-- so it still shows Mining.)
+local function isConversion(rid, kind)
+  local rec = R.Get(rid)
+  return #rec.reagents == 1 and load().gather[rec.reagents[1][1]] == kind
+end
+
+-- "herb", "ore", "skin" or "de" when the item's real source is gathering, else nil. A real craft from other
+-- materials (a cured hide needs salt) is not gathering.
+function R.Gather(itemID)
+  local kind = load().gather[itemID]
+  if not kind then return nil end
+  local list = R.For(itemID)
+  if list then
+    for _, rid in ipairs(list) do
+      if not isConversion(rid, kind) then return nil end
+    end
+  end
+  return kind
+end
+
 -- An item name even when QuestieDB doesn't have it (Forever-only reagents)
 function R.ItemName(itemID)
   return D.Name("item", itemID) or load().names[itemID]
@@ -182,9 +210,11 @@ end
 local MAX_DEPTH = 6
 
 -- Should a crafted reagent open up by default? Same profession as its parent, or a recipe you know.
+-- Gathered materials (bars, leather from scraps) stay closed: you farm them, the arrow still opens them.
 function R.ExpandByDefault(parentSkill, rid)
   local rec = R.Get(rid)
-  return rec and (rec.skill == parentSkill or R.Known(rid)) or false
+  if not rec or R.Gather(rec.out[1]) then return false end
+  return rec.skill == parentSkill or R.Known(rid)
 end
 
 --[[ The reagent tree for count of itemID.

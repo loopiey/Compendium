@@ -93,9 +93,10 @@ function V.Create(parent)
   f.chips = chips
 
   local function layoutTop()
-    local h = K.FlowLayout(chips, chipHolder, chipHolder:GetWidth(), 6)
+    local w = chipHolder:GetWidth()
+    local h = K.FlowLayout(chips, chipHolder, w > 10 and w or nil, 6)   -- no width yet: one line
     chipHolder:SetHeight(math.max(24, h))
-    top:SetHeight(14 + label:GetStringHeight() + 8 + 34 + 10 + chipHolder:GetHeight() + 14)
+    top:SetHeight(14 + math.max(label:GetStringHeight(), 13) + 8 + 34 + 10 + chipHolder:GetHeight() + 14)
   end
   top:SetScript("OnSizeChanged", layoutTop)
 
@@ -222,6 +223,10 @@ function V.Create(parent)
     if query ~= "" then run(true) else setStatus() end
   end)
   ns.Listen("PAGE_CHANGED", function() if f:IsVisible() then list:Refresh() end end)
+  ns.Listen("RELAYOUT", function()
+    layoutTop()
+    list:Refresh()
+  end)
 
   function f:SetQuery(text)
     text = text or ""

@@ -95,6 +95,7 @@ local function help()
   ns.Print("/db  opens the window.  /db <text>  searches for it.")
   ns.Print("/db mod shift|alt|ctrl|none  which key + click on a chat item link opens it here (now: "
     .. ns.db.openModifier:lower() .. ").")
+  ns.Print("/db goals show|hide  the goal tracker on screen (add goals with Add goal on an item's page).")
   ns.Print("/db answer on|off  the \"Answer with " .. ns.NAME .. "\" entry when you right-click a name in chat (now: "
     .. (ns.db.answerMenu and "on" or "off") .. ").")
 end
@@ -110,6 +111,14 @@ local function slash(msg)
     if m then
       ns.db.openModifier = m
       ns.Print("open from chat: " .. (m == "NONE" and "off" or (m:lower() .. "-click")))
+    else
+      help()
+    end
+  elseif cmd == "goals" then
+    local v = (rest or ""):lower()
+    if v == "show" or v == "hide" then
+      ns.SetTrackerShown(v == "show")
+      ns.Print("goal tracker: " .. (v == "show" and "shown" or "hidden"))
     else
       help()
     end

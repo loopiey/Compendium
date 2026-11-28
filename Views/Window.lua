@@ -29,9 +29,15 @@ local function build()
   win:SetScript("OnShow", function()
     ns.Index.Build()
     win.search:OnWindowShown()
+    -- once drawn, size text-sized widgets again and lay out: a font still loading measures 0 on the first frame
+    C_Timer.After(0, function()
+      K.RemeasureAll()
+      ns.Fire("RELAYOUT")
+    end)
   end)
   win:SetScript("OnHide", function()
     if ns.SharePopup then ns.SharePopup.Hide() end
+    if ns.GoalPopup then ns.GoalPopup.Hide() end
   end)
 end
 

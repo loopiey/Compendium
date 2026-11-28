@@ -55,6 +55,20 @@ if NO_LATIN[GetLocale()] then
 end
 T.FONTS = FILES
 
+-- Load the font files at login. A font first used when the window opens is still loading on that frame: text
+-- then measures 0 wide and the layout comes out wrong until something redraws it (resizing did).
+do
+  local warm = CreateFrame("Frame", nil, UIParent)
+  warm:SetSize(1, 1)
+  warm:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -100, 100)
+  warm:SetAlpha(0)
+  for _, file in pairs(FILES) do
+    local fs = warm:CreateFontString(nil, "BACKGROUND")
+    fs:SetFont(file, 12, "")
+    fs:SetText("Compendium 0123")
+  end
+end
+
 local fontObjects = {}
 -- A shared font object, e.g. T.Font("semibold", 15)
 function T.Font(style, size)

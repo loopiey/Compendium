@@ -8,6 +8,8 @@ local SP = {}
 ns.SharePopup = SP
 
 local pop, current
+local NOTE = "Addons can't send chat lines on Forever. Pick a channel: the line goes in your chat box with real "
+  .. "item links, and you press Enter."
 
 local function build()
   local win = ns.UI.Window()
@@ -56,8 +58,7 @@ local function build()
   noteText:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -10)
   noteText:SetPoint("RIGHT", -14, 0)
   noteText:SetWordWrap(true)
-  noteText:SetText("Addons can't send chat lines on Forever. Pick a channel: the line goes in your chat box with real "
-    .. "item links, and you press Enter.")
+  noteText:SetText(NOTE)
   pop.noteText = noteText
 
   pop:SetScript("OnHide", function() current = nil end)
@@ -91,10 +92,11 @@ local function refresh()
     chip:SetActive(chip.key == current.key)
   end
   local kind, id, key = current.kind, current.id, current.key
-  S.Build(kind, id, key or nil, function(text)
+  S.Build(kind, id, key or nil, function(lines)
     if not current or current.kind ~= kind or current.id ~= id then return end
-    current.text = text
-    pop.preview:SetText(text or "")
+    current.lines = lines
+    pop.preview:SetText(table.concat(lines or {}, "\n\n"))
+    pop.noteText:SetText((lines and #lines > 1) and (("%d lines. Press Enter on each: the next one opens by itself. "):format(#lines) .. NOTE) or NOTE)
     layout()
   end)
   layout()
@@ -105,9 +107,9 @@ local function onChip(chip)
   local key = chip.key
   current.key = key
   local kind, id = current.kind, current.id
-  S.Build(kind, id, key or nil, function(text)
-    if not text then return end
-    S.Send(text, key or nil)
+  S.Build(kind, id, key or nil, function(lines)
+    if not lines or not lines[1] then return end
+    S.Send(lines, key or nil)
     pop:Hide()
   end)
 end

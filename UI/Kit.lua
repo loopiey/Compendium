@@ -7,6 +7,14 @@ local C = T.C
 local K = {}
 ns.Kit = K
 
+-- Widgets whose size comes from their text. K.RemeasureAll() sizes them again (after the window shows, when
+-- every font is surely loaded).
+local measured = setmetatable({}, { __mode = "k" })
+local function track(w) measured[w] = true end
+function K.RemeasureAll()
+  for w in pairs(measured) do w:Remeasure() end
+end
+
 local function tooltipOn(self)
   if not self.tooltip then return end
   GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -91,6 +99,8 @@ function K.Button(parent, text, style, iconTexture)
     if self.icon then self.label:SetPoint("CENTER", 10, 0) end
   end
   b:SetLabel(text or "")
+  function b:Remeasure() self:SetLabel(self.label:GetText() or "") end
+  track(b)
 
   b:SetScript("OnEnter", function(self) if self:IsEnabled() then paint(true) end tooltipOn(self) end)
   b:SetScript("OnLeave", function(self) paint(false) tooltipOff(self) end)
@@ -159,6 +169,8 @@ function K.Chip(parent, text)
 
   b.label:SetText(text)
   b:SetCount(nil)
+  b.Remeasure = width
+  track(b)
   b:SetActive(false)
   b:SetScript("OnEnter", function(self)
     if not self.active and self:IsEnabled() then T.SetBorder(self.edges, C.iconEdge); T.SetColor(self.label, C.text) end
@@ -230,6 +242,17 @@ function K.Tabs(parent)
     self:Paint()
     if self.onSelect then self.onSelect(key) end
   end
+
+  function bar:Remeasure()
+    local total = 1
+    for _, key in ipairs(self.order) do
+      local b = self.tabs[key]
+      b:SetWidth(math.ceil(b.label:GetUnboundedStringWidth() + 24))
+      total = total + b:GetWidth() + 4
+    end
+    self:SetWidth(total)
+  end
+  track(bar)
 
   bar:SetWidth(1)
   return bar

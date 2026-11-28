@@ -44,10 +44,9 @@ local function budget(key)
   return U.ChatMaxBytes() - #p
 end
 
--- Put text in the chat box for target key. When a chat box is already open (and no target asked),
--- the text goes in at the cursor instead.
-function S.Send(text, key)
-  if not text or text == "" then return end
+-- Put one line in the chat box for target key. When a chat box is already open (and no target asked),
+-- the line goes in at the cursor instead.
+local function put(text, key)
   if not key then
     if U.ActiveChatBox() and U.InsertIntoChat(text) then return end
     U.OpenChat(text)
@@ -57,6 +56,40 @@ function S.Send(text, key)
   if not prefix then return end
   U.OpenChat(prefix .. text)
 end
+
+local MAX_LINES = 3
+
+-- Lines still to go: after the player sends line i (exactly that text), line i + 1 opens. Esc cancels the
+-- rest, since nothing is sent then.
+local pending
+
+-- Put lines (a string or a list of up to 3) in the chat box, one after the other as the player sends them.
+function S.Send(lines, key)
+  if type(lines) == "string" then lines = { lines } end
+  if not lines or not lines[1] or lines[1] == "" then return end
+  pending = (#lines > 1) and { lines = lines, i = 1, key = key } or nil
+  put(lines[1], key)
+end
+
+local function onSent(msg)
+  if not pending or type(msg) ~= "string" or not U.Readable(msg) then return end
+  if msg ~= pending.lines[pending.i] then return end
+  pending.i = pending.i + 1
+  local nextLine, key = pending.lines[pending.i], pending.key
+  if pending.i >= #pending.lines then pending = nil end
+  if nextLine then
+    -- the chat box closes after this send: open the next line once it has
+    C_Timer.After(0, function() put(nextLine, key) end)
+  end
+end
+
+ns.Listen("LOADED", function()
+  if C_ChatInfo and C_ChatInfo.SendChatMessage then
+    hooksecurefunc(C_ChatInfo, "SendChatMessage", onSent)
+  elseif SendChatMessage then
+    hooksecurefunc("SendChatMessage", onSent)
+  end
+end)
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Building lines
@@ -171,35 +204,41 @@ local function itemLine(id, room)
     local skill = ns.Recipes.SkillName(rec.skill) or "Crafted"
     local head = itemRef(id) .. " " .. skill .. (rec.rank and (" " .. rec.rank) or "") .. ":"
     local parts, plain = {}, {}
+    local n = #rec.reagents
     for i, r in ipairs(rec.reagents) do
-      parts[i] = " " .. r[2] .. " " .. itemRef(r[1])
-      plain[i] = " " .. r[2] .. " [" .. (ns.Recipes.ItemName(r[1]) or r[1]) .. "]"
+      local comma = i < n and "," or ""
+      parts[i] = " " .. r[2] .. " " .. itemRef(r[1]) .. comma
+      plain[i] = " " .. r[2] .. " [" .. (ns.Recipes.ItemName(r[1]) or r[1]) .. "]" .. comma
     end
-    -- swap links for plain names from the end until the line fits
-    local k = #parts
-    local function line()
-      local t = {}
-      for i = 1, #parts do t[i] = (i <= k) and parts[i] or plain[i] end
-      return head .. table.concat(t, ",")
+    -- A chat line holds 255 bytes and a link costs about 70, so the reagents go over up to MAX_LINES lines,
+    -- every one with real links. Only what still doesn't fit in the last line falls back to plain names.
+    local lines, cur = {}, head
+    for i = 1, n do
+      local part = parts[i]
+      if #cur + #part <= room then
+        cur = cur .. part
+      elseif #lines < MAX_LINES - 1 then
+        lines[#lines + 1] = cur          -- this line is full: the reagent starts the next one
+        cur = "..." .. part
+      elseif #cur + #plain[i] <= room then
+        cur = cur .. plain[i]            -- last line: a plain name still fits
+      else
+        break
+      end
     end
-    local text = line()
-    while #text > room and k > 0 do
-      k = k - 1
-      text = line()
-    end
-    if #text > room then text = text:sub(1, room) end
     if rec.out[2] > 1 then
       local makes = (" (makes %d)"):format(rec.out[2])
-      if #text + #makes <= room then text = text .. makes end
+      if #cur + #makes <= room then cur = cur .. makes end
     end
-    -- room left: where it comes from besides crafting
+    -- room left on the last line: where it comes from besides crafting
     for _, clause in ipairs(clauses) do
-      local left = room - #text - 1
+      local left = room - #cur - 1
       if left <= 8 then break end
       local s = clause(left)
-      if s and #text + 1 + #s <= room then text = text .. "." .. s end
+      if s and #cur + 1 + #s <= room then cur = cur .. "." .. s end
     end
-    return text
+    lines[#lines + 1] = cur
+    return lines
   end
   if #clauses == 0 then
     clauses[1] = function() return ": no drop, vendor or quest source known." end
@@ -286,9 +325,17 @@ local function questLine(id, room)
   return assemble(head, clauses, room)
 end
 
--- The line for an entry, fitted to target key's room. Items: callback once the link is known.
+local function asLines(x)
+  if type(x) == "string" then return { x } end
+  return x
+end
+
+-- The lines for an entry (a list, usually one), each fitted to target key's room. Items: callback once the
+-- links are known.
 function S.Build(kind, id, key, callback)
   local room = budget(key)
+  local cb = callback
+  callback = function(x) cb(asLines(x)) end
   if kind == "item" then
     -- the item and, when crafted, its reagents: wait for every link the client can give
     local ids = { id }

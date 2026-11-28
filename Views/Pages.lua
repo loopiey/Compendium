@@ -9,8 +9,9 @@ ns.Pages = P
 local function section(rows, text, count, hint)
   rows[#rows + 1] = { type = "section", text = text, count = count, hint = hint }
 end
-local function note(rows, text)
-  rows[#rows + 1] = { type = "note", text = text }
+-- tone: nil (plain), "good" (green, with a check) or "warn" (gold)
+local function note(rows, text, tone)
+  rows[#rows + 1] = { type = "note", text = text, tone = tone }
 end
 
 local function pct(r)
@@ -106,6 +107,8 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- The tag for where a reagent comes from: its profession when it is crafted, else its main source.
 function P.SourceTag(itemID, node)
+  local g = R.Gather(itemID)
+  if g then return R.GATHER_SKILL[g], true end
   if node and node.recipe then return R.SkillName(node.skill) or "Crafted", true end
   local info = D.Item(itemID)
   if info.vendors and #info.vendors > 0 then return "Vendor" end
@@ -189,10 +192,10 @@ local function craftRows(page, rows, id, state)
   if rec.cd then bits[#bits + 1] = "cooldown " .. cooldownText(rec.cd) end
   note(rows, table.concat(bits, " · "))
   if R.Known(rid) then
-    note(rows, "You know this recipe.")
+    note(rows, "You know this recipe.", "good")
     page.known = true
   elseif R.Scanned(rec.skill) then
-    note(rows, "You don't know this recipe yet.")
+    note(rows, "You don't know this recipe yet.", "warn")
   else
     note(rows, "Open your " .. skill .. " window once, and Compendium remembers which recipes you know.")
   end
@@ -227,6 +230,23 @@ local function itemPage(id, state)
   page.qualityKnown = q ~= nil
 
   local rows = page.rows
+  local gather = R.Gather(id)
+  page.gather = gather
+  local objects = info.objectDrops or {}
+  -- bars and other conversions show their recipe tree instead (ore -> bar)
+  if gather and not (R.For(id) and #objects == 0) then
+    -- the real source first: what you farm it with
+    section(rows, "Gathered", nil, R.GATHER_SKILL[gather])
+    if gather == "herb" or gather == "ore" then
+      local n = addAll(rows, objects, objectEntry, gather == "herb" and "Herb" or "Ore")
+      if n == 0 then note(rows, (gather == "herb" and "Picked from herbs with Herbalism." or "Mined from veins with Mining.")) end
+    elseif gather == "skin" then
+      note(rows, "Skinned from beasts with Skinning. Which beasts isn't in QuestieDB; look at beasts of the right level.")
+    elseif gather == "de" then
+      note(rows, "Disenchant uncommon or better items with Enchanting, or buy it.")
+    end
+    rows[#rows + 1] = { type = "spacer" }
+  end
   local crafted = craftRows(page, rows, id, state)
 
   local _, itemType, subType, equipLoc = U.GetItemInfoInstant(id)
@@ -236,7 +256,8 @@ local function itemPage(id, state)
   if equipLoc and equipLoc ~= "" and _G[equipLoc] then bits[#bits + 1] = _G[equipLoc] end
   if type(info.itemLevel) == "number" and info.itemLevel > 0 then bits[#bits + 1] = "ilvl " .. info.itemLevel end
   if type(info.requiredLevel) == "number" and info.requiredLevel > 1 then bits[#bits + 1] = "req " .. info.requiredLevel end
-  if crafted then bits[#bits + 1] = "Crafted by " .. page.craftLine end
+  if gather then bits[#bits + 1] = R.GATHER_SKILL[gather]
+  elseif crafted then bits[#bits + 1] = "Crafted by " .. page.craftLine end
   bits[#bits + 1] = "#" .. id
   page.subtitle = table.concat(bits, " · ")
 
@@ -260,7 +281,11 @@ local function itemPage(id, state)
     if n == 0 then table.remove(rows, at) else rows[at].count = n end
     found = found + n
   end
-  found = found + addSection(rows, "Found in", info.objectDrops, objectEntry, "Object")
+  if gather == "herb" or gather == "ore" then
+    found = found + #(info.objectDrops or {})   -- already listed under Gathered
+  else
+    found = found + addSection(rows, "Found in", info.objectDrops, objectEntry, "Object")
+  end
   found = found + addSection(rows, "Sold by", info.vendors, npcEntry, "Vendor")
   found = found + addSection(rows, "Quest reward", info.questRewards, questEntry, "Reward")
   found = found + addSection(rows, "Inside", info.itemDrops, P.ItemEntry, "Container")
@@ -302,7 +327,7 @@ local function itemPage(id, state)
     end
   end
 
-  if found == 0 and not crafted then
+  if found == 0 and not crafted and not gather then
     local at = 1
     table.insert(rows, at, { type = "section", text = "Sources" })
     table.insert(rows, at + 1, { type = "note", text = info.known

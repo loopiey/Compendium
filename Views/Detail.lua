@@ -196,7 +196,16 @@ local function updateRow(row, it, view)
   elseif it.type == "note" then
     showParts(row, "note")
     row.line:Hide()
-    row.note:SetText(it.text)
+    if it.tone == "good" then
+      setStyle(row.note, "semibold", 12.5, C.green)
+      row.note:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14:0:0|t " .. it.text)
+    elseif it.tone == "warn" then
+      setStyle(row.note, "medium", 12.5, C.accent)
+      row.note:SetText(it.text)
+    else
+      setStyle(row.note, "regular", 12.5, C.muted)
+      row.note:SetText(it.text)
+    end
   elseif it.type == "spacer" then
     showParts(row, "spacer")
     row.line:Hide()
@@ -273,7 +282,7 @@ local function expandNotes(rows, width)
   local out = {}
   for _, r in ipairs(rows) do
     if r.type == "note" and r.text then
-      for _, line in ipairs(wrap(r.text, width)) do out[#out + 1] = { type = "note", text = line } end
+      for _, line in ipairs(wrap(r.text, width)) do out[#out + 1] = { type = "note", text = line, tone = r.tone } end
     else
       out[#out + 1] = r
     end
@@ -362,8 +371,11 @@ function V.Create(parent)
   local icon = K.IconBox(head, 46)
   icon:SetPoint("LEFT", back, "RIGHT", 12, 0)
 
+  local addGoal = K.Button(head, "Add goal", "primary")
+  addGoal:SetPoint("RIGHT", -20, 0)
+  addGoal.tooltip = "Track this item on screen until your bags and bank hold the count you want."
+
   local share = K.Button(head, "Share in chat", "default")
-  share:SetPoint("RIGHT", -20, 0)
   share.tooltip = "Put a ready answer in your chat box. You press Enter to send it."
 
   local title = T.Text(head, "semibold", 19, C.text)
@@ -372,6 +384,19 @@ function V.Create(parent)
   local subtitle = T.Text(head, "regular", 12.5, C.sub)
   subtitle:SetPoint("TOPLEFT", icon, "RIGHT", 14, -4)
   subtitle:SetPoint("RIGHT", share, "LEFT", -16, 0)
+
+  -- items get Add goal at the right edge, with Share beside it; other pages only Share
+  local function placeButtons(itemID)
+    addGoal:SetShown(itemID ~= nil)
+    share:ClearAllPoints()
+    if itemID then
+      share:SetPoint("RIGHT", addGoal, "LEFT", -8, 0)
+      local g = ns.Goals.Find("item", itemID)
+      addGoal:SetLabel(g and ("Goal: " .. (g.count or 1)) or "Add goal")
+    else
+      share:SetPoint("RIGHT", -20, 0)
+    end
+  end
 
   local foot = CreateFrame("Frame", nil, f)
   foot:SetPoint("BOTTOMLEFT")
@@ -432,6 +457,7 @@ function V.Create(parent)
       icon:SetShape(K.ShapeFor(page.shape.kind, page.shape.data))
     end
     back:SetEnabled(#history > 0)
+    placeButtons(page.kind == "item" and page.id or nil)
     if page.totals then
       totals:Set(page.totals)
       totals:Show()
@@ -481,6 +507,7 @@ function V.Create(parent)
       if #history > 50 then table.remove(history, 1) end
     end
     if ns.SharePopup then ns.SharePopup.Hide() end
+    if ns.GoalPopup then ns.GoalPopup.Hide() end
     load(kind, id, false)
   end
 
@@ -513,8 +540,16 @@ function V.Create(parent)
   end)
 
   share:SetScript("OnClick", function(self)
-    if page then ns.SharePopup.Toggle(self, page.kind, page.id) end
+    if not page then return end
+    ns.GoalPopup.Hide()
+    ns.SharePopup.Toggle(self, page.kind, page.id)
   end)
+  addGoal:SetScript("OnClick", function(self)
+    if not page or page.kind ~= "item" then return end
+    ns.SharePopup.Hide()
+    ns.GoalPopup.Toggle(self, page.id)
+  end)
+  ns.Listen("GOALS_CHANGED", function() if page then placeButtons(page.kind == "item" and page.id or nil) end end)
 
   local pending = false
   function f:QueueRefresh()
@@ -527,6 +562,9 @@ function V.Create(parent)
   end
 
   f:SetScript("OnSizeChanged", function()
+    if page then render(true) end
+  end)
+  ns.Listen("RELAYOUT", function()
     if page then render(true) end
   end)
 

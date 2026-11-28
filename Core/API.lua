@@ -91,35 +91,12 @@ function API.OpenItem(itemID)
   return true
 end
 
---- Add an item to this character's Planner goals (count defaults to 1). Returns true when added or raised.
+--- Add an item to this character's goals (count defaults to 1): a new goal for count, or an existing one
+--- raised by count. A goal is reached when bags and bank hold its count; then it leaves the list.
 function API.AddGoal(itemID, count)
   if not isId(itemID) or not ns.char then return false end
   if not isId(count) then count = 1 end
   return ns.Goals.Add("item", itemID, count)
-end
-
----------------------------------------------------------------------------------------------------------------------
--- Goals storage (the Planner screen comes in a later update; goals added now are kept)
----------------------------------------------------------------------------------------------------------------------
-local G = {}
-ns.Goals = G
-
-function G.List()
-  return ns.char and ns.char.goals or {}
-end
-
-function G.Add(kind, id, count)
-  ns.char.goals = ns.char.goals or {}
-  for _, g in ipairs(ns.char.goals) do
-    if g.kind == kind and g.id == id then
-      g.count = (g.count or 1) + (count or 1)
-      ns.Fire("GOALS_CHANGED")
-      return true
-    end
-  end
-  table.insert(ns.char.goals, { kind = kind, id = id, count = count or 1, added = time() })
-  ns.Fire("GOALS_CHANGED")
-  return true
 end
 
 local global = _G[ns.NAME]

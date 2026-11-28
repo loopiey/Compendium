@@ -71,7 +71,7 @@ Whether this character knows the recipe. Compendium learns this when the charact
 Opens the item's page in the Compendium window.
 
 ### `AddGoal(itemID, count) -> boolean`
-Adds the item (count defaults to 1) to this character's Planner goals. If the item is already a goal, its count goes up.
+Adds the item (count defaults to 1) to this character's goals, which show in the on-screen goal tracker. If the item is already a goal, its count goes up. A goal is reached when bags and bank hold its count; it then leaves the list.
 
 ## Data
 
