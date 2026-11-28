@@ -141,7 +141,8 @@ ns.On("GET_ITEM_INFO_RECEIVED", function(_, id, ok)
   local cbs = id and waiting[id]
   if not cbs then return end
   waiting[id] = nil
-  if ok == false then unloadable[id] = true return end
+  -- a failed load still answers (callers keep a plain name); marked, so nobody asks for it again
+  if ok == false then unloadable[id] = true end
   for i = 1, #cbs do cbs[i](id) end
 end)
 

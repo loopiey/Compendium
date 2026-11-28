@@ -1,0 +1,243 @@
+-- Recipes (Data/Recipes.lua, built on first use), the reagent tree, what you have, prices, and the recipes
+-- this character knows (read while a profession window is open, kept per character).
+local _, ns = ...
+
+local D, U = ns.Data, ns.Util
+local R = {}
+ns.Recipes = R
+
+local data              -- the generated table
+local usedIn            -- reagent itemID -> { recipeIDs }
+
+local function load()
+  if not data then
+    data = ns.LoadRecipeData and ns.LoadRecipeData() or { recipes = {}, byItem = {}, skills = {}, lines = {}, vendorBuy = {}, names = {} }
+    ns.LoadRecipeData = nil
+  end
+  return data
+end
+
+function R.Data() return load() end
+function R.Build() return load().build end
+function R.Get(recipeID) return load().recipes[recipeID] end
+function R.SkillName(skill) return load().skills[skill] end
+
+-- recipeIDs that make itemID (shared list: don't change it)
+function R.For(itemID) return load().byItem[itemID] end
+
+-- recipeIDs that use itemID as a reagent
+function R.UsedIn(itemID)
+  if not usedIn then
+    usedIn = {}
+    for rid, rec in pairs(load().recipes) do
+      for _, r in ipairs(rec.reagents) do
+        local list = usedIn[r[1]]
+        if list then list[#list + 1] = rid else usedIn[r[1]] = { rid } end
+      end
+    end
+    for _, list in pairs(usedIn) do table.sort(list) end
+  end
+  return usedIn[itemID]
+end
+
+-- An item name even when QuestieDB doesn't have it (Forever-only reagents)
+function R.ItemName(itemID)
+  return D.Name("item", itemID) or load().names[itemID]
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Known recipes (per character)
+---------------------------------------------------------------------------------------------------------------------
+function R.Known(recipeID)
+  local k = ns.char and ns.char.known
+  return k and k[recipeID] == true or false
+end
+
+-- Has this character ever opened this profession here (so "not known" means something)?
+function R.Scanned(skill)
+  local s = ns.char and ns.char.scanned
+  return s and s[skill] ~= nil or false
+end
+
+local scanQueued = false
+local function scan()
+  scanQueued = false
+  local T = C_TradeSkillUI
+  if not T or not T.GetAllRecipeIDs or not T.GetRecipeInfo then return end
+  if (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsTradeSkillGuild and T.IsTradeSkillGuild()) then return end
+  local ids = T.GetAllRecipeIDs()
+  if type(ids) ~= "table" or #ids == 0 then return end
+  local known = ns.char.known
+  local recipes = load().recipes
+  local skills = {}
+  local added = 0
+  for _, id in ipairs(ids) do
+    local info = T.GetRecipeInfo(id)
+    if info and info.learned then
+      if not known[id] then added = added + 1 end
+      known[id] = true
+      local rec = recipes[id]
+      if rec then skills[rec.skill] = true end
+    end
+  end
+  for skill in pairs(skills) do ns.char.scanned[skill] = time() end
+  if added > 0 then ns.Fire("KNOWN_CHANGED") end
+end
+
+local function queueScan()
+  if scanQueued or not ns.char then return end
+  scanQueued = true
+  C_Timer.After(0, scan)   -- once, after the window has filled its list
+end
+
+ns.Listen("LOADED", function()
+  ns.char.known = ns.char.known or {}
+  ns.char.scanned = ns.char.scanned or {}
+  for _, ev in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "NEW_RECIPE_LEARNED" }) do
+    ns.On(ev, queueScan)
+  end
+end)
+
+---------------------------------------------------------------------------------------------------------------------
+-- Have and prices
+---------------------------------------------------------------------------------------------------------------------
+-- bags and bank of this character (alts come with Syndicator later)
+function R.Have(itemID)
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  local n = count and count(itemID, true, false, true) or 0
+  return type(n) == "number" and n or 0
+end
+
+local CALLER = ns.NAME
+
+-- Auctionator's public API only. nil without Auctionator or without a scan of this item.
+function R.AuctionPrice(itemID)
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if not api or not api.GetAuctionPriceByItemID then return nil end
+  local ok, price = pcall(api.GetAuctionPriceByItemID, CALLER, itemID)
+  if ok and type(price) == "number" and price > 0 then return price end
+  return nil
+end
+
+function R.HasAuctionator()
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  return api ~= nil and api.GetAuctionPriceByItemID ~= nil
+end
+
+-- the vendor price per unit, when a vendor sells it (QuestieDB) and the client tables give its price
+function R.VendorPrice(itemID)
+  local vendors = D.Get("item", itemID, "vendors")
+  if type(vendors) ~= "table" or #vendors == 0 then return nil end
+  return load().vendorBuy[itemID]
+end
+
+-- the cheaper of vendor and AH, and where: price, "vendor"|"ah"
+function R.BuyPrice(itemID)
+  local v, a = R.VendorPrice(itemID), R.AuctionPrice(itemID)
+  if v and (not a or v <= a) then return v, "vendor" end
+  if a then return a, "ah" end
+  return nil
+end
+
+-- what a vendor pays for it
+function R.SellPrice(itemID)
+  local sell = select(11, U.GetItemInfo(itemID))
+  if type(sell) == "number" and sell > 0 then return sell end
+  return nil
+end
+
+-- 1g 10s 5c, shortest form
+function R.Money(copper)
+  if not copper then return nil end
+  copper = math.floor(copper + 0.5)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  if g > 0 then return s > 0 and ("%dg %02ds"):format(g, s) or ("%dg"):format(g) end
+  if s > 0 then return c > 0 and ("%ds %02dc"):format(s, c) or ("%ds"):format(s) end
+  return ("%dc"):format(c)
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Choosing a recipe and the tree
+---------------------------------------------------------------------------------------------------------------------
+-- The recipe for itemID to show: one you know first, then the lowest skill. avoid = items already on the path,
+-- so transmute circles (Earth -> Water -> Earth) never loop.
+function R.Pick(itemID, avoid)
+  local list = R.For(itemID)
+  if not list then return nil end
+  local best, bestScore
+  for _, rid in ipairs(list) do
+    local rec = R.Get(rid)
+    local loops = false
+    if avoid then
+      for _, r in ipairs(rec.reagents) do if avoid[r[1]] then loops = true break end end
+    end
+    if not loops then
+      local score = (R.Known(rid) and 0 or 100000) + (rec.rank or rec.yellow or 0)
+      if not bestScore or score < bestScore then best, bestScore = rid, score end
+    end
+  end
+  return best
+end
+
+local MAX_DEPTH = 6
+
+-- Should a crafted reagent open up by default? Same profession as its parent, or a recipe you know.
+function R.ExpandByDefault(parentSkill, rid)
+  local rec = R.Get(rid)
+  return rec and (rec.skill == parentSkill or R.Known(rid)) or false
+end
+
+--[[ The reagent tree for count of itemID.
+  node = { item, need, have, lack, depth, key, recipe?, yield?, crafts?, skill?, open?, children = {node...} }
+  have comes out of one shared pool, so an item used in two branches isn't counted twice. Crafted reagents
+  break down for what you lack only. expand(node, parent) -> bool decides whether a crafted reagent breaks down
+  (default R.ExpandByDefault). totals = { [itemID] = { need, have, lack } } over the leaves (what to gather/buy). ]]
+function R.Tree(itemID, count, expand, recipeID)
+  local pool = {}
+  local function take(item, n)
+    if pool[item] == nil then pool[item] = R.Have(item) end
+    local got = math.min(pool[item], n)
+    pool[item] = pool[item] - got
+    return got
+  end
+  local totals = {}
+  local function addTotal(node)
+    local t = totals[node.item]
+    if not t then t = { need = 0, have = 0, lack = 0 }; totals[node.item] = t end
+    t.need, t.have, t.lack = t.need + node.need, t.have + node.have, t.lack + node.lack
+  end
+
+  local root
+  local function build(item, need, depth, path, parent, forced)
+    local node = { item = item, need = need, children = {}, depth = depth }
+    node.key = parent and (parent.key .. "/" .. item) or tostring(item)   -- stable path, for open/closed state
+    if depth == 0 then
+      node.have, node.lack = 0, need      -- the goal itself: make all of it
+    else
+      node.have = take(item, need)
+      node.lack = need - node.have
+    end
+    local rid = forced or R.Pick(item, path)
+    if rid and depth < MAX_DEPTH then
+      local rec = R.Get(rid)
+      node.recipe, node.skill, node.yield = rid, rec.skill, rec.out[2]
+      local open = depth == 0
+      if not open then
+        if expand then open = expand(node, parent) else open = R.ExpandByDefault(parent.skill, rid) end
+      end
+      node.open = open
+      if open and node.lack > 0 then
+        node.crafts = math.ceil(node.lack / math.max(rec.out[2], 1))
+        path[item] = true
+        for _, r in ipairs(rec.reagents) do
+          node.children[#node.children + 1] = build(r[1], r[2] * node.crafts, depth + 1, path, node)
+        end
+        path[item] = nil
+      end
+    end
+    if #node.children == 0 and depth > 0 then addTotal(node) end
+    return node
+  end
+  root = build(itemID, count or 1, 0, {}, nil, recipeID)
+  return root, totals
+end

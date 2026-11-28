@@ -2,7 +2,7 @@
 -- Views/Detail.lua draws it. Rows that need the reverse index set page.pending; Detail rebuilds when it is ready.
 local _, ns = ...
 
-local D, U, I = ns.Data, ns.Util, ns.Index
+local D, U, I, R = ns.Data, ns.Util, ns.Index, ns.Recipes
 local P = {}
 ns.Pages = P
 
@@ -57,13 +57,14 @@ local function questEntry(id, tag, num)
   return { type = "entry", kind = "quest", id = id, name = q.name, detail = table.concat(bits, " · "), tag = tag or "Quest", num = num }
 end
 
-local function itemEntry(id, tag, num)
-  local name = D.Name("item", id)
+function P.ItemEntry(id, tag, num)
+  local name = R.ItemName(id)
   if not name then return nil end
   local _, itemType, subType = U.GetItemInfoInstant(id)
   local detail = subType and subType ~= itemType and (itemType .. " · " .. subType) or itemType
   return { type = "entry", kind = "item", id = id, name = name, detail = detail, tag = tag, num = num }
 end
+local itemEntry = P.ItemEntry
 
 local function addAll(rows, ids, make, tag)
   local n = 0
@@ -100,12 +101,133 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Pages
 ---------------------------------------------------------------------------------------------------------------------
-local function itemPage(id)
+---------------------------------------------------------------------------------------------------------------------
+-- Craft tree rows
+---------------------------------------------------------------------------------------------------------------------
+-- The tag for where a reagent comes from: its profession when it is crafted, else its main source.
+function P.SourceTag(itemID, node)
+  if node and node.recipe then return R.SkillName(node.skill) or "Crafted", true end
+  local info = D.Item(itemID)
+  if info.vendors and #info.vendors > 0 then return "Vendor" end
+  if info.npcDrops and #info.npcDrops > 0 then return "Drop" end
+  if info.objectDrops and #info.objectDrops > 0 then return "Gather" end
+  if info.itemDrops and #info.itemDrops > 0 then return "Container" end
+  if info.questRewards and #info.questRewards > 0 then return "Quest" end
+  if not info.known then return "New in Forever" end
+  return "AH"
+end
+
+local function treeRows(rows, node)
+  for _, child in ipairs(node.children) do
+    local tag, gold = P.SourceTag(child.item, child)
+    rows[#rows + 1] = {
+      type = "tree", node = child, id = child.item, kind = "item", depth = child.depth,
+      name = R.ItemName(child.item) or ("#" .. child.item), tag = tag, tagGold = gold,
+    }
+    if child.open then treeRows(rows, child) end
+  end
+end
+
+-- what buying costs: every top-level reagent, only what you lack, and what the item sells for
+function P.Totals(root)
+  local t = { all = 0, lack = 0, missing = 0, priced = 0 }
+  for _, c in ipairs(root.children) do
+    local price = R.BuyPrice(c.item)
+    if price then
+      t.all = t.all + price * c.need
+      t.lack = t.lack + price * c.lack
+      t.priced = t.priced + 1
+    else
+      t.missing = t.missing + 1
+    end
+  end
+  t.sells = R.AuctionPrice(root.item)
+  t.sellsWhere = t.sells and "AH"
+  if not t.sells then
+    t.sells = R.SellPrice(root.item)
+    t.sellsWhere = t.sells and "vendor"
+  end
+  return t
+end
+
+local function cooldownText(sec)
+  if sec >= 86400 then
+    local d = sec / 86400
+    return (d >= 3.5 and ("%d days"):format(math.floor(d + 0.5))) or ("%.1f days"):format(d)
+  end
+  if sec >= 3600 then return ("%d h"):format(math.floor(sec / 3600 + 0.5)) end
+  return ("%d min"):format(math.floor(sec / 60 + 0.5))
+end
+
+-- state: { open = { [nodeKey] = bool }, recipe = recipeID? } kept by the view for this page
+local function craftRows(page, rows, id, state)
+  local rid = state.recipe or R.Pick(id)
+  if not rid then return false end
+  local rec = R.Get(rid)
+  page.recipe = rid
+  local skill = R.SkillName(rec.skill) or "?"
+  page.craftLine = rec.rank and (skill .. " " .. rec.rank) or skill
+
+  local root = R.Tree(id, 1, function(node, parent)
+    local o = state.open[node.key]
+    if o ~= nil then return o end
+    return R.ExpandByDefault(parent.skill, node.recipe)
+  end, rid)
+  page.tree = root
+
+  section(rows, "Crafted from", nil, "click a reagent to open it · the arrow opens its own recipe")
+  rows[#rows + 1] = { type = "treehead" }
+  treeRows(rows, root)
+  page.totals = P.Totals(root)
+  if rec.out[2] > 1 then note(rows, ("One craft makes %d."):format(rec.out[2])) end
+
+  -- the recipe itself: who teaches it, whether you know it
+  section(rows, "Recipe", nil, (rec.name or "") .. " · spell " .. rid)
+  local bits = { skill }
+  if rec.rank then bits[#bits + 1] = "learn at " .. rec.rank end
+  if rec.yellow and rec.grey then bits[#bits + 1] = ("skill-ups until %d (yellow %d)"):format(rec.grey, rec.yellow) end
+  if rec.cd then bits[#bits + 1] = "cooldown " .. cooldownText(rec.cd) end
+  note(rows, table.concat(bits, " · "))
+  if R.Known(rid) then
+    note(rows, "You know this recipe.")
+    page.known = true
+  elseif R.Scanned(rec.skill) then
+    note(rows, "You don't know this recipe yet.")
+  else
+    note(rows, "Open your " .. skill .. " window once, and Compendium remembers which recipes you know.")
+  end
+  for _, pat in ipairs(rec.teach or {}) do
+    local e = P.ItemEntry(pat, "Pattern")
+    if e then rows[#rows + 1] = e end
+  end
+
+  local others = R.For(id)
+  if others and #others > 1 then
+    section(rows, "Other recipes", #others - 1)
+    for _, other in ipairs(others) do
+      if other ~= rid then
+        local o = R.Get(other)
+        rows[#rows + 1] = {
+          type = "entry", kind = "recipe", id = other, item = id, name = o.name or ("Recipe " .. other),
+          detail = (R.SkillName(o.skill) or "") .. (o.rank and (" " .. o.rank) or ""), tag = "Use this",
+        }
+      end
+    end
+  end
+  rows[#rows + 1] = { type = "spacer" }
+  return true
+end
+
+local function itemPage(id, state)
+  state = state or { open = {} }
   local info = D.Item(id)
-  local page = { kind = "item", id = id, title = info.name or ("Item #" .. id), rows = {} }
+  local page = { kind = "item", id = id, title = R.ItemName(id) or ("Item #" .. id), rows = {} }
   local q = U.ItemQuality(id)
   page.titleHex = U.QualityHex(q)
   page.qualityKnown = q ~= nil
+
+  local rows = page.rows
+  local crafted = craftRows(page, rows, id, state)
 
   local _, itemType, subType, equipLoc = U.GetItemInfoInstant(id)
   local bits = {}
@@ -114,12 +236,11 @@ local function itemPage(id)
   if equipLoc and equipLoc ~= "" and _G[equipLoc] then bits[#bits + 1] = _G[equipLoc] end
   if type(info.itemLevel) == "number" and info.itemLevel > 0 then bits[#bits + 1] = "ilvl " .. info.itemLevel end
   if type(info.requiredLevel) == "number" and info.requiredLevel > 1 then bits[#bits + 1] = "req " .. info.requiredLevel end
+  if crafted then bits[#bits + 1] = "Crafted by " .. page.craftLine end
   bits[#bits + 1] = "#" .. id
   page.subtitle = table.concat(bits, " · ")
 
-  local rows = page.rows
   local found = 0
-
   -- drops, best chance first
   local drops = {}
   for _, npc in ipairs(info.npcDrops or {}) do drops[#drops + 1] = npc end
@@ -142,25 +263,52 @@ local function itemPage(id)
   found = found + addSection(rows, "Found in", info.objectDrops, objectEntry, "Object")
   found = found + addSection(rows, "Sold by", info.vendors, npcEntry, "Vendor")
   found = found + addSection(rows, "Quest reward", info.questRewards, questEntry, "Reward")
-  found = found + addSection(rows, "Inside", info.itemDrops, itemEntry, "Container")
+  found = found + addSection(rows, "Inside", info.itemDrops, P.ItemEntry, "Container")
   if type(info.startQuest) == "number" and info.startQuest > 0 then
     addSection(rows, "Starts a quest", { info.startQuest }, questEntry, "Starts")
   end
   addSection(rows, "Used in quests", info.relatedQuests, questEntry, "Quest")
 
+  -- a pattern: what it teaches, as a link to the crafted item
   if type(info.teachesSpell) == "number" and info.teachesSpell > 0 then
-    local spell = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(info.teachesSpell)
-      or (GetSpellInfo and GetSpellInfo(info.teachesSpell))
+    local rec = R.Get(info.teachesSpell)
     section(rows, "Teaches")
-    note(rows, spell or ("Spell #" .. info.teachesSpell))
+    if rec then
+      local e = P.ItemEntry(rec.out[1], R.SkillName(rec.skill))
+      if e then e.tagGold = true; rows[#rows + 1] = e end
+    else
+      local spell = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(info.teachesSpell)
+      note(rows, spell or ("Spell #" .. info.teachesSpell))
+    end
   end
 
-  if found == 0 then
-    if #rows > 0 then table.insert(rows, 1, { type = "spacer" }) end
-    table.insert(rows, 1, { type = "note", text = info.known
-      and "No drop, vendor or quest source in QuestieDB. It may be crafted (recipes come in the next update) or a world drop."
+  -- what it is a reagent for
+  local used = R.UsedIn(id)
+  if used and #used > 0 then
+    local seen, list = {}, {}
+    for _, rid in ipairs(used) do
+      local rec = R.Get(rid)
+      if not seen[rec.out[1]] then seen[rec.out[1]] = true; list[#list + 1] = rid end
+    end
+    section(rows, "Reagent for", #list)
+    for _, rid in ipairs(list) do
+      local rec = R.Get(rid)
+      local e = P.ItemEntry(rec.out[1], R.SkillName(rec.skill))
+      if e then
+        e.tagGold = true
+        for _, r in ipairs(rec.reagents) do if r[1] == id then e.num = "x" .. r[2] end end
+        rows[#rows + 1] = e
+      end
+    end
+  end
+
+  if found == 0 and not crafted then
+    local at = 1
+    table.insert(rows, at, { type = "section", text = "Sources" })
+    table.insert(rows, at + 1, { type = "note", text = info.known
+      and "No drop, vendor, quest or recipe source known. It may be a world drop."
       or "QuestieDB doesn't know this item. It may be new in Forever." })
-    table.insert(rows, 1, { type = "section", text = "Sources" })
+    if #rows > 2 then table.insert(rows, at + 2, { type = "spacer" }) end
   end
   return page
 end
@@ -298,9 +446,10 @@ end
 
 local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage }
 
-function P.Build(kind, id)
+-- state: per page view state (craft tree open/closed, chosen recipe); kept by the view
+function P.Build(kind, id, state)
   local b = BUILDERS[kind]
-  return b and b(id) or nil
+  return b and b(id, state) or nil
 end
 
 -- Second line for a search result

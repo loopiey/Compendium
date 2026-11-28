@@ -62,9 +62,10 @@ function T.Font(style, size)
   local obj = fontObjects[key]
   if not obj then
     obj = CreateFont(ns.NAME .. "Font_" .. key)
-    if not obj:SetFont(FILES[style] or FILES.regular, size, "") then
-      obj:SetFont(STANDARD_TEXT_FONT, size, "")
-    end
+    -- SetFont returns nothing on some clients, so ask which file took instead of trusting its return value
+    local file = FILES[style] or FILES.regular
+    obj:SetFont(file, size, "")
+    if not obj:GetFont() then obj:SetFont(STANDARD_TEXT_FONT, size, "") end
     obj:SetShadowOffset(0, 0)
     obj:SetTextColor(T.C.text[1], T.C.text[2], T.C.text[3])
     fontObjects[key] = obj

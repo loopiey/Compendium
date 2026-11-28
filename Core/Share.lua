@@ -62,7 +62,7 @@ end
 -- Building lines
 ---------------------------------------------------------------------------------------------------------------------
 local function itemRef(id)
-  return U.ItemLink(id) or ("[" .. (D.Name("item", id) or ("#" .. id)) .. "]")
+  return U.ItemLink(id) or ("[" .. (ns.Recipes.ItemName(id) or ("#" .. id)) .. "]")
 end
 
 -- unique names, keeping order
@@ -132,9 +132,11 @@ end
 local function itemLine(id, room)
   local info = D.Item(id)
   local clauses = {}
+  local rid = ns.Recipes.Pick(id)
   local drops = sortedDrops(id, info.npcDrops)
   if #drops > 0 then
-    clauses[#clauses + 1] = function(left) return npcsByZone(drops, " drops from ", ".", left) end
+    local prefix = rid and " Drops from " or " drops from "   -- after a recipe it starts a sentence
+    clauses[#clauses + 1] = function(left) return npcsByZone(drops, prefix, ".", left) end
   end
   if info.objectDrops and #info.objectDrops > 0 then
     clauses[#clauses + 1] = function(left)
@@ -162,6 +164,42 @@ local function itemLine(id, room)
       for _, it in ipairs(info.itemDrops) do names[#names + 1] = "[" .. (D.Name("item", it) or it) .. "]" end
       return U.FitList(" Inside ", uniq(names), ".", left)
     end
+  end
+  if rid then
+    -- crafted: the recipe first, "[Item] Tailoring 295: 12 [A], 8 [B]", real links while they fit
+    local rec = ns.Recipes.Get(rid)
+    local skill = ns.Recipes.SkillName(rec.skill) or "Crafted"
+    local head = itemRef(id) .. " " .. skill .. (rec.rank and (" " .. rec.rank) or "") .. ":"
+    local parts, plain = {}, {}
+    for i, r in ipairs(rec.reagents) do
+      parts[i] = " " .. r[2] .. " " .. itemRef(r[1])
+      plain[i] = " " .. r[2] .. " [" .. (ns.Recipes.ItemName(r[1]) or r[1]) .. "]"
+    end
+    -- swap links for plain names from the end until the line fits
+    local k = #parts
+    local function line()
+      local t = {}
+      for i = 1, #parts do t[i] = (i <= k) and parts[i] or plain[i] end
+      return head .. table.concat(t, ",")
+    end
+    local text = line()
+    while #text > room and k > 0 do
+      k = k - 1
+      text = line()
+    end
+    if #text > room then text = text:sub(1, room) end
+    if rec.out[2] > 1 then
+      local makes = (" (makes %d)"):format(rec.out[2])
+      if #text + #makes <= room then text = text .. makes end
+    end
+    -- room left: where it comes from besides crafting
+    for _, clause in ipairs(clauses) do
+      local left = room - #text - 1
+      if left <= 8 then break end
+      local s = clause(left)
+      if s and #text + 1 + #s <= room then text = text .. "." .. s end
+    end
+    return text
   end
   if #clauses == 0 then
     clauses[1] = function() return ": no drop, vendor or quest source known." end
@@ -252,10 +290,23 @@ end
 function S.Build(kind, id, key, callback)
   local room = budget(key)
   if kind == "item" then
-    if U.ItemLink(id) or not U.CanLoadItem(id) then
-      callback(itemLine(id, room))   -- known now, or never: a plain [name] then
-    else
-      U.WhenItemLoaded(id, function() callback(itemLine(id, room)) end)
+    -- the item and, when crafted, its reagents: wait for every link the client can give
+    local ids = { id }
+    local rid = ns.Recipes.Pick(id)
+    if rid then for _, r in ipairs(ns.Recipes.Get(rid).reagents) do ids[#ids + 1] = r[1] end end
+    local waiting = 0
+    for _, it in ipairs(ids) do
+      if not U.ItemLink(it) and U.CanLoadItem(it) then waiting = waiting + 1 end
+    end
+    if waiting == 0 then callback(itemLine(id, room)) return end
+    local done = false
+    for _, it in ipairs(ids) do
+      if not U.ItemLink(it) and U.CanLoadItem(it) then
+        U.WhenItemLoaded(it, function()
+          waiting = waiting - 1
+          if waiting == 0 and not done then done = true; callback(itemLine(id, room)) end
+        end)
+      end
     end
   elseif kind == "npc" then
     callback(npcLine(id, room))

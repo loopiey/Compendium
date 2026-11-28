@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Compendium
-## Notes: Search items, NPCs, objects and quests: where they drop, who sells them, and a ready answer for chat. /db
-## Version: 0.1.0
+## Notes: Search items, NPCs, objects and quests: where they drop, who sells them, what they are crafted from, and a ready answer for chat. /db
+## Version: 0.2.0
 ## Author: loopiey
 ## Dependencies: QuestieDB
 ## OptionalDeps: Auctionator, Syndicator, BiSFinder
@@ -15,8 +15,11 @@ Core\Util.lua
 Core\Async.lua
 Core\Data.lua
 Core\Index.lua
+Data\Recipes.lua
+Core\Recipes.lua
 Core\Share.lua
 Core\ChatHooks.lua
+Core\API.lua
 
 UI\Theme.lua
 UI\Kit.lua

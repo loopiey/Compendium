@@ -1,12 +1,14 @@
 -- Right panel: the page of one item, NPC, object or quest. Rows are clickable all the way down; Back returns.
+-- Crafted items show their reagent tree: the arrow opens a crafted reagent's own recipe in place.
 local _, ns = ...
 
-local T, K, U, D, I, P = ns.Theme, ns.Kit, ns.Util, ns.Data, ns.Index, ns.Pages
+local T, K, U, D, I, P, R = ns.Theme, ns.Kit, ns.Util, ns.Data, ns.Index, ns.Pages, ns.Recipes
 local C = T.C
 local V = {}
 ns.DetailView = V
 
 local ROW_H = 28
+local INDENT = 20
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Rows
@@ -19,10 +21,57 @@ local ENTRY_COLUMNS = {
   { key = "num", width = 64, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
 }
 
-local function makeRow(list)
+-- tree columns, measured from the right edge
+local AH_W, HAVE_W, TAG_W, GAP, PAD = 84, 56, 104, 10, 12
+local TAG_X = PAD + AH_W + GAP + HAVE_W + GAP + TAG_W
+
+local function makeTreeParts(row, view)
+  row.sub = T.Fill(row, C.panel)
+  row.sub:Hide()
+  local chev = CreateFrame("Button", nil, row)
+  chev:SetSize(18, 18)
+  chev.right = K.Glyph(chev, "right", 11, C.muted)
+  chev.right:SetPoint("CENTER")
+  chev.down = K.Glyph(chev, "down", 11, C.accent)
+  chev.down:SetPoint("CENTER")
+  chev:SetScript("OnClick", function()
+    local it = row.item
+    if it and it.node and it.node.recipe then view:Toggle(it.node) end
+  end)
+  row.chev = chev
+  row.qty = T.Text(row, "mono", 12.5, C.num)
+  row.qty:SetJustifyH("RIGHT")
+  row.qty:SetWidth(40)
+  row.tname = T.Text(row, "medium", 13, C.text)
+  row.ttag = K.Tag(row)
+  row.ttag:SetPoint("LEFT", row, "RIGHT", -TAG_X, 0)
+  row.srcHead = T.Text(row, "medium", 11, C.dim)
+  row.srcHead:SetPoint("LEFT", row, "RIGHT", -TAG_X, 0)
+  row.have = T.Text(row, "mono", 12.5, C.num)
+  row.have:SetJustifyH("RIGHT")
+  row.have:SetWidth(HAVE_W)
+  row.have:SetPoint("RIGHT", row, "RIGHT", -(PAD + AH_W + GAP), 0)
+  row.ah = T.Text(row, "mono", 12.5, C.num)
+  row.ah:SetJustifyH("RIGHT")
+  row.ah:SetWidth(AH_W)
+  row.ah:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+end
+
+local function layoutTree(row, depth)
+  local x = INDENT + (math.max(depth, 1) - 1) * 20
+  row.chev:ClearAllPoints()
+  row.chev:SetPoint("LEFT", row, "LEFT", x - 3, 0)
+  row.qty:ClearAllPoints()
+  row.qty:SetPoint("LEFT", row, "LEFT", x + 14, 0)
+  row.tname:ClearAllPoints()
+  row.tname:SetPoint("LEFT", row, "LEFT", x + 64, 0)
+  row.tname:SetPoint("RIGHT", row, "RIGHT", -(TAG_X + GAP), 0)
+end
+
+local function makeRow(list, view)
   local row = CreateFrame("Button", nil, list)
   row.line = T.Edge(row, "BOTTOM", C.rowLine)
-  row.hl = T.Fill(row, C.hover)
+  row.hl = T.Fill(row, C.hover, "BACKGROUND", 1)
   row.hl:Hide()
 
   -- entry parts
@@ -37,18 +86,25 @@ local function makeRow(list)
   row.count:SetPoint("LEFT", row.title, "RIGHT", 6, 0)
   row.hint = T.Text(row, "regular", 11.5, C.dim)
   row.hint:SetPoint("LEFT", row.count, "RIGHT", 10, 0)
+  row.hint:SetPoint("RIGHT", -12, 0)
   row.note = T.Text(row, "regular", 12.5, C.muted)
   row.note:SetPoint("LEFT", 20, 0)
   row.note:SetPoint("RIGHT", -12, 0)
 
+  makeTreeParts(row, view)
+
   row:RegisterForClicks("LeftButtonUp")
   row:SetScript("OnEnter", function(self)
     local it = self.item
-    if not it or it.type ~= "entry" then return end
+    if not it or (it.type ~= "entry" and it.type ~= "tree") then return end
     if it.kind ~= "zone" then self.hl:Show() end
     if it.kind == "item" then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetItemByID(it.id)
+      GameTooltip:Show()
+    elseif it.kind == "recipe" then
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Show the tree for this recipe instead", 1, 1, 1)
       GameTooltip:Show()
     end
   end)
@@ -58,7 +114,8 @@ local function makeRow(list)
   end)
   row:SetScript("OnClick", function(self)
     local it = self.item
-    if not it or it.type ~= "entry" or it.kind == "zone" then return end
+    if not it or (it.type ~= "entry" and it.type ~= "tree") or it.kind == "zone" then return end
+    if it.kind == "recipe" then view:UseRecipe(it.id) return end
     if it.kind == "item" and IsModifiedClick("CHATLINK") then
       local link = U.ItemLink(it.id)
       if link and U.InsertIntoChat(link) then return end
@@ -68,7 +125,8 @@ local function makeRow(list)
   return row
 end
 
-local function showParts(row, entry, section, note)
+local function showParts(row, mode)
+  local entry, section, note, tree, head = mode == "entry", mode == "section", mode == "note", mode == "tree", mode == "treehead"
   for _, key in ipairs({ "name", "detail", "num" }) do row.cols[key]:SetShown(entry) end
   row.iconBox:SetShown(entry)
   if not entry then row.tagBox:Hide() end
@@ -76,25 +134,88 @@ local function showParts(row, entry, section, note)
   row.count:SetShown(section)
   row.hint:SetShown(section)
   row.note:SetShown(note)
+  row.chev:SetShown(tree)
+  row.qty:SetShown(tree or head)
+  row.tname:SetShown(tree or head)
+  if not tree then row.ttag:Hide() end
+  row.srcHead:SetShown(head)
+  row.have:SetShown(tree or head)
+  row.ah:SetShown(tree or head)
+  row.sub:Hide()
+end
+
+local function setStyle(fs, style, size, color)
+  fs:SetFontObject(T.Font(style, size))
+  T.SetColor(fs, color)
+end
+
+local function updateTreeRow(row, it, view)
+  local node = it.node
+  layoutTree(row, it.depth)
+  row.sub:SetShown(it.depth > 1)
+  setStyle(row.qty, "mono", 12.5, C.num)
+  setStyle(row.tname, "medium", 13, C.text)
+  setStyle(row.have, "mono", 12.5, C.num)
+  setStyle(row.ah, "mono", 12.5, C.num)
+  row.qty:SetText(node.need)
+
+  local q = U.ItemQuality(node.item)
+  local hex = q and U.QualityHex(q)
+  if not q then U.WhenItemLoaded(node.item, function() view:QueueRefresh() end) end
+  local text = hex and U.Color(hex, it.name) or it.name
+  if node.recipe and node.open and node.crafts then
+    text = text .. U.Color(C.dim.hex, ("  craft %d"):format(node.crafts))
+  elseif node.recipe and node.lack == 0 then
+    text = text .. U.Color(C.dim.hex, "  you have enough")
+  end
+  row.tname:SetText(text)
+
+  row.chev.right:SetShown(node.recipe ~= nil and not node.open)
+  row.chev.down:SetShown(node.recipe ~= nil and node.open)
+  row.chev:EnableMouse(node.recipe ~= nil)
+
+  row.ttag:Set(it.tag, it.tagGold)
+  row.have:SetText(node.have)
+  T.SetColor(row.have, (node.have >= node.need and C.green) or (node.have == 0 and C.dim) or C.num)
+  local price, where = R.BuyPrice(node.item)
+  if price then
+    row.ah:SetText(R.Money(price) .. (where == "vendor" and U.Color(C.dim.hex, " v") or ""))
+  else
+    row.ah:SetText(U.Color(C.dim.hex, "?"))
+  end
 end
 
 local function updateRow(row, it, view)
   row.hl:Hide()
   if it.type == "section" then
-    showParts(row, false, true, false)
+    showParts(row, "section")
     row.line:Show()
     row.title:SetText(it.text:upper())
     row.count:SetText(it.count and tostring(it.count) or "")
     row.hint:SetText(it.hint or "")
   elseif it.type == "note" then
-    showParts(row, false, false, true)
+    showParts(row, "note")
     row.line:Hide()
     row.note:SetText(it.text)
   elseif it.type == "spacer" then
-    showParts(row, false, false, false)
+    showParts(row, "spacer")
     row.line:Hide()
+  elseif it.type == "treehead" then
+    showParts(row, "treehead")
+    row.line:Show()
+    layoutTree(row, 1)
+    for _, fs in ipairs({ row.qty, row.tname, row.have, row.ah }) do setStyle(fs, "medium", 11, C.dim) end
+    row.qty:SetText("QTY")
+    row.tname:SetText("REAGENT")
+    row.srcHead:SetText("SOURCE")
+    row.have:SetText("HAVE")
+    row.ah:SetText("PRICE EACH")
+  elseif it.type == "tree" then
+    showParts(row, "tree")
+    row.line:Show()
+    updateTreeRow(row, it, view)
   else
-    showParts(row, true, false, false)
+    showParts(row, "entry")
     row.line:Show()
     local name = it.name
     if it.kind == "item" then
@@ -108,6 +229,10 @@ local function updateRow(row, it, view)
       row.iconBox:SetShape("square", C.iconEdge)
       row.cols.name:SetText(name)
       T.SetColor(row.cols.name, C.muted)
+    elseif it.kind == "recipe" then
+      row.iconBox:SetShape("square", C.accentDim)
+      row.cols.name:SetText(name)
+      T.SetColor(row.cols.name, C.text)
     else
       row.iconBox:SetShape(K.ShapeFor(it.kind, it.shapeData))
       row.cols.name:SetText(name)
@@ -115,7 +240,7 @@ local function updateRow(row, it, view)
     end
     row.cols.detail:SetText(it.detail or "")
     row.cols.num:SetText(it.num or "")
-    row.tagBox:Set(it.tag, it.tag == "Vendor" or it.tag == "Drop")
+    row.tagBox:Set(it.tag, it.tagGold or it.tag == "Vendor" or it.tag == "Drop")
   end
 end
 
@@ -157,6 +282,68 @@ local function expandNotes(rows, width)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
+-- Totals: buy everything, buy what you lack, sells for
+---------------------------------------------------------------------------------------------------------------------
+local function makeTotals(parent)
+  local bar = CreateFrame("Frame", nil, parent)
+  bar:SetHeight(70)
+  bar.cards = {}
+  for i, label in ipairs({ "BUY EVERYTHING", "BUY WHAT YOU LACK", "SELLS FOR" }) do
+    local card = CreateFrame("Frame", nil, bar)
+    card.edges = T.Border(card, C.line)
+    card.label = T.Text(card, "medium", 11, C.dim)
+    card.label:SetPoint("TOPLEFT", 12, -10)
+    card.label:SetText(label)
+    card.value = T.Text(card, "mono", 16, i == 3 and C.accent or C.text)
+    card.value:SetPoint("TOPLEFT", card.label, "BOTTOMLEFT", 0, -6)
+    card.value:SetPoint("RIGHT", -10, 0)
+    card:EnableMouse(true)
+    card:SetScript("OnEnter", function(self)
+      if not self.tip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    card:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+    bar.cards[i] = card
+  end
+  bar:SetScript("OnSizeChanged", function(self, w)
+    local gap = 10
+    local cw = (w - 40 - gap * 2) / 3
+    for i, card in ipairs(self.cards) do
+      card:ClearAllPoints()
+      card:SetPoint("TOPLEFT", self, "TOPLEFT", 20 + (i - 1) * (cw + gap), -8)
+      card:SetSize(cw, 54)
+    end
+  end)
+
+  function bar:Set(t)
+    local noAH = not R.HasAuctionator()
+    local function value(copper)
+      if not copper or copper == 0 then return U.Color(C.dim.hex, "?") end
+      local s = R.Money(copper)
+      if t.missing > 0 then s = s .. U.Color(C.dim.hex, " +?") end
+      return s
+    end
+    local missingTip = t.missing > 0 and (("%d reagent%s without a price%s."):format(t.missing, t.missing == 1 and "" or "s",
+      noAH and ": install Auctionator and scan the AH" or " yet: scan the AH with Auctionator")) or nil
+    self.cards[1].value:SetText(value(t.all))
+    self.cards[1].tip = "Every reagent of one craft at its price (vendor or AH, whichever is cheaper)."
+      .. (missingTip and ("\n" .. missingTip) or "")
+    self.cards[2].value:SetText(value(t.lack))
+    self.cards[2].tip = "Only what your bags and bank don't cover." .. (missingTip and ("\n" .. missingTip) or "")
+    if t.sells then
+      self.cards[3].value:SetText(R.Money(t.sells) .. U.Color(C.dim.hex, t.sellsWhere == "AH" and " (AH)" or " (vendor)"))
+    else
+      self.cards[3].value:SetText(U.Color(C.dim.hex, "?"))
+    end
+    self.cards[3].tip = noAH and "AH prices come from Auctionator. Without it this is the vendor price." or
+      "Auctionator's last scan; the vendor price when the AH has none."
+  end
+  return bar
+end
+
+---------------------------------------------------------------------------------------------------------------------
 -- The panel
 ---------------------------------------------------------------------------------------------------------------------
 function V.Create(parent)
@@ -195,8 +382,12 @@ function V.Create(parent)
   footText:SetPoint("LEFT", 20, 0)
   footText:SetPoint("RIGHT", -20, 0)
 
-  local list
-  list = K.List(f, ROW_H, makeRow, function(row, it) updateRow(row, it, f) end)
+  local totals = makeTotals(f)
+  totals:SetPoint("BOTTOMLEFT", foot, "TOPLEFT")
+  totals:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT")
+  totals:Hide()
+
+  local list = K.List(f, ROW_H, function(l) return makeRow(l, f) end, function(row, it) updateRow(row, it, f) end)
   list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
   list:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 2)
 
@@ -211,15 +402,24 @@ function V.Create(parent)
   emptyText:SetWordWrap(true)
   emptyText:SetJustifyH("CENTER")
   emptyText:SetText("Search for an item, NPC, object or quest on the left. Pages show who drops it, which object "
-    .. "holds it, who sells it and which quest gives it. Click any row to keep going.")
+    .. "holds it, who sells it, which quest gives it and what it is crafted from. Click any row to keep going.")
 
   local history = {}
+  local states = {}     -- "kind:id" -> page state (open reagents, chosen recipe), for this session
   local page
+
+  local function stateFor(kind, id)
+    local key = kind .. ":" .. id
+    local s = states[key]
+    if not s then s = { open = {} }; states[key] = s end
+    return s
+  end
 
   local function paintHeader()
     if not page then
       head:Hide()
       empty:Show()
+      totals:Hide()
       return
     end
     head:Show()
@@ -232,6 +432,14 @@ function V.Create(parent)
       icon:SetShape(K.ShapeFor(page.shape.kind, page.shape.data))
     end
     back:SetEnabled(#history > 0)
+    if page.totals then
+      totals:Set(page.totals)
+      totals:Show()
+      list:SetPoint("BOTTOMRIGHT", totals, "TOPRIGHT", 0, 2)
+    else
+      totals:Hide()
+      list:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 2)
+    end
   end
 
   local function render(keepOffset)
@@ -243,7 +451,7 @@ function V.Create(parent)
 
   -- reloaded: this call is the follow-up once data arrived; it never waits again
   local function load(kind, id, keepOffset, reloaded)
-    page = P.Build(kind, id)
+    page = P.Build(kind, id, stateFor(kind, id))
     if not page then
       page = { kind = kind, id = id, title = "Not found", titleHex = "e6e8ec", subtitle = kind .. " #" .. id,
         rows = { { type = "note", text = "QuestieDB has nothing under this ID." } }, shape = { kind = kind } }
@@ -278,6 +486,25 @@ function V.Create(parent)
 
   function f:IsCurrent(kind, id) return page ~= nil and page.kind == kind and page.id == id end
 
+  -- open or close a crafted reagent's recipe in the tree
+  function f:Toggle(node)
+    if not page then return end
+    stateFor(page.kind, page.id).open[node.key] = not node.open
+    load(page.kind, page.id, true, true)
+  end
+
+  -- show the tree of another recipe for the same item
+  function f:UseRecipe(recipeID)
+    if not page then return end
+    stateFor(page.kind, page.id).recipe = recipeID
+    load(page.kind, page.id, false, true)
+  end
+
+  -- something the page shows changed (bags, known recipes, prices): rebuild it in place
+  function f:Reload()
+    if page and f:IsVisible() then load(page.kind, page.id, true, true) end
+  end
+
   back:SetScript("OnClick", function()
     local prev = table.remove(history)
     if not prev then return end
@@ -303,7 +530,17 @@ function V.Create(parent)
     if page then render(true) end
   end)
 
-  footText:SetText("Sources: QuestieDB " .. (D.questieVersion or "") .. "  ·  Shift-click an item row to link it in chat")
+  -- bags change what you have; only pages with a craft tree show it
+  ns.On("BAG_UPDATE_DELAYED", function() if page and page.tree then f:Reload() end end)
+  ns.Listen("KNOWN_CHANGED", function() if page and page.recipe then f:Reload() end end)
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if api and api.RegisterForDBUpdate then
+    pcall(api.RegisterForDBUpdate, ns.NAME, function() if page and page.tree then f:Reload() end end)
+  end
+
+  local foot1 = "Sources: QuestieDB " .. (D.questieVersion or "") .. " · recipes: Forever " .. (R.Build() or "?")
+  footText:SetText(foot1 .. (R.HasAuctionator() and " · prices: Auctionator" or " · AH prices need Auctionator")
+    .. " · Shift-click a row to link it")
   paintHeader()
   return f
 end
