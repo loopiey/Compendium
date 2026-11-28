@@ -48,7 +48,7 @@ The reagents for `count` of the item (default `1`), broken down recursively.
 
 - Bags and bank count as **have**. They come from one shared pool, so an item used in two branches isn't counted twice.
 - A crafted reagent is broken down only for what you **lack**.
-- By default, a crafted reagent is broken down when it uses the same profession as its parent, or when you know its recipe. This matches the item page. `expandAll = true` breaks down every crafted reagent, transmutes included. Loops such as transmute circles are never followed.
+- By default, a crafted reagent is broken down when it uses the same profession as its parent, or when you know its recipe. Items whose real source is gathering, or a drop with only a transmute (Essence of Water), stay closed. This matches the item page. `expandAll = true` breaks down every crafted reagent, transmutes included. Loops such as transmute circles are never followed.
 - `tree`: `{ itemID, need, have, lack, recipeID?, crafts?, yield?, reagents = { tree, ... } }`. At the top, `have = 0`: it is the thing you want to make.
 - `totals`: `{ [itemID] = { need, have, lack } }` over the leaves, meaning what is left to gather or buy.
 - Returns `nil` when nothing crafts the item.

@@ -29,8 +29,8 @@ local function build()
   close:SetScript("OnClick", function() pop:Hide() end)
 
   local chipHolder = CreateFrame("Frame", nil, pop)
-  chipHolder:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
-  chipHolder:SetPoint("RIGHT", -14, 0)
+  chipHolder:SetPoint("TOPLEFT", pop, "TOPLEFT", 14, -34)     -- fixed offsets: nothing hangs from a font string
+  chipHolder:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -14, -34)
   chipHolder:SetHeight(24)
   pop.chips = {}
   local targets = { { key = false, label = "Chat box" } }
@@ -44,19 +44,19 @@ local function build()
 
   local box = CreateFrame("Frame", nil, pop)
   box:SetPoint("TOPLEFT", chipHolder, "BOTTOMLEFT", 0, -10)
-  box:SetPoint("RIGHT", -14, 0)
+  box:SetPoint("TOPRIGHT", chipHolder, "BOTTOMRIGHT", 0, -10)
   T.Fill(box, C.input)
   box.edges = T.Border(box, C.accent)
   local preview = T.Text(box, "regular", 13, C.text)
   preview:SetPoint("TOPLEFT", 10, -9)
-  preview:SetPoint("RIGHT", -10, 0)
+  preview:SetPoint("TOPRIGHT", -10, -9)
   preview:SetWordWrap(true)
   preview:SetSpacing(3)
   pop.box, pop.preview = box, preview
 
   local noteText = T.Text(pop, "regular", 11.5, C.sub)
   noteText:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -10)
-  noteText:SetPoint("RIGHT", -14, 0)
+  noteText:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -10)
   noteText:SetWordWrap(true)
   noteText:SetText(NOTE)
   pop.noteText = noteText
@@ -69,7 +69,7 @@ local function layout()
   local h = K.FlowLayout(pop.chips, pop.chipHolder, pop.chipHolder:GetWidth() > 10 and pop.chipHolder:GetWidth() or 372, 6)
   pop.chipHolder:SetHeight(math.max(24, h))
   pop.box:SetHeight(pop.preview:GetStringHeight() + 18)
-  pop:SetHeight(14 + 14 + 10 + pop.chipHolder:GetHeight() + 10 + pop.box:GetHeight() + 10
+  pop:SetHeight(34 + pop.chipHolder:GetHeight() + 10 + pop.box:GetHeight() + 10
     + pop.noteText:GetStringHeight() + 14)
 end
 

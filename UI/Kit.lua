@@ -354,8 +354,8 @@ function K.List(parent, rowHeight, factory, update)
     for i = #self.rows + 1, n do
       local row = factory(self)
       row:SetHeight(rowHeight)
-      row:SetPoint("TOPLEFT", 0, -(i - 1) * rowHeight)
-      row:SetPoint("RIGHT", self, "RIGHT", -10, 0)
+      row:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(i - 1) * rowHeight)
+      row:SetPoint("TOPRIGHT", self, "TOPRIGHT", -10, -(i - 1) * rowHeight)
       self.rows[i] = row
     end
     local maxOff = maxOffset()

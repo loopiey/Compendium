@@ -30,12 +30,13 @@ local function makeRow(list)
   row.hl:Hide()
   row.icon = K.IconBox(row, 26)
   row.icon:SetPoint("LEFT", 14, 0)
+  -- two lines around the row's middle; both anchors of each line on the same height
   row.name = T.Text(row, "medium", 13.5, C.text)
-  row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 10, 1)
-  row.name:SetPoint("RIGHT", -8, 0)
+  row.name:SetPoint("LEFT", row.icon, "RIGHT", 10, 8)
+  row.name:SetPoint("RIGHT", row, "RIGHT", -8, 8)
   row.detail = T.Text(row, "regular", 11.5, { 0.49, 0.525, 0.588 })
-  row.detail:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 10, -1)
-  row.detail:SetPoint("RIGHT", -8, 0)
+  row.detail:SetPoint("LEFT", row.icon, "RIGHT", 10, -8)
+  row.detail:SetPoint("RIGHT", row, "RIGHT", -8, -8)
   row:RegisterForClicks("LeftButtonUp")
   row:SetScript("OnEnter", function(self)
     self.hl:Show()
@@ -66,9 +67,15 @@ function V.Create(parent)
   local f = CreateFrame("Frame", nil, parent)
   T.Edge(f, "RIGHT", C.line)
 
+  -- Everything up here sits at fixed offsets from the panel's top edge, with top-edge anchors only. Nothing hangs
+  -- from a font string: one whose font is still loading, or whose text is empty, has no size yet, and a frame
+  -- anchored to it isn't drawn (the box vanished until a resize, or while typing).
+  local INPUT_Y, CHIPS_Y = 34, 78
   local top = CreateFrame("Frame", nil, f)
   top:SetPoint("TOPLEFT")
   top:SetPoint("TOPRIGHT", -1, 0)
+  top:SetHeight(CHIPS_Y + 24 + 14)
+  top:SetFrameLevel(f:GetFrameLevel() + 10)   -- above the result list, whatever happens below
   T.Edge(top, "BOTTOM", C.line)
 
   local label = T.Text(top, "medium", 11, C.dim)
@@ -76,13 +83,13 @@ function V.Create(parent)
   label:SetText("SEARCH EVERYTHING")
 
   local input = K.Input(top, "Item, NPC, object or quest")
-  input:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -8)
-  input:SetPoint("RIGHT", -14, 0)
+  input:SetPoint("TOPLEFT", top, "TOPLEFT", 14, -INPUT_Y)
+  input:SetPoint("TOPRIGHT", top, "TOPRIGHT", -14, -INPUT_Y)
   f.input = input
 
   local chipHolder = CreateFrame("Frame", nil, top)
-  chipHolder:SetPoint("TOPLEFT", input, "BOTTOMLEFT", 0, -10)
-  chipHolder:SetPoint("RIGHT", -14, 0)
+  chipHolder:SetPoint("TOPLEFT", top, "TOPLEFT", 14, -CHIPS_Y)
+  chipHolder:SetPoint("TOPRIGHT", top, "TOPRIGHT", -14, -CHIPS_Y)
   chipHolder:SetHeight(24)
   local chips = {}
   for _, flt in ipairs(FILTERS) do
@@ -94,20 +101,22 @@ function V.Create(parent)
 
   local function layoutTop()
     local w = chipHolder:GetWidth()
-    local h = K.FlowLayout(chips, chipHolder, w > 10 and w or nil, 6)   -- no width yet: one line
-    chipHolder:SetHeight(math.max(24, h))
-    top:SetHeight(14 + math.max(label:GetStringHeight(), 13) + 8 + 34 + 10 + chipHolder:GetHeight() + 14)
+    if not w or w < 50 then w = 300 end            -- not laid out yet: the panel's usual width
+    local h = math.max(24, K.FlowLayout(chips, chipHolder, w, 6))
+    chipHolder:SetHeight(h)
+    top:SetHeight(CHIPS_Y + h + 14)
   end
-  top:SetScript("OnSizeChanged", layoutTop)
+  f:SetScript("OnSizeChanged", layoutTop)
 
   local status = T.Text(f, "regular", 11, C.dim)
   status:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 14, -10)
-  status:SetPoint("RIGHT", -14, 0)
+  status:SetPoint("TOPRIGHT", top, "BOTTOMRIGHT", -14, -10)
+  status:SetHeight(14)
 
   local answering = CreateFrame("Button", nil, f)
   answering:SetHeight(16)
-  answering:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -4)
-  answering:SetPoint("RIGHT", -14, 0)
+  answering:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 14, -28)
+  answering:SetPoint("TOPRIGHT", top, "BOTTOMRIGHT", -14, -28)
   answering.text = T.Text(answering, "medium", 11.5, C.accent)
   answering.text:SetPoint("LEFT")
   answering:SetScript("OnClick", function() f:SetAnswering(nil) end)
@@ -148,7 +157,8 @@ function V.Create(parent)
       T.SetColor(row.name, it.kind == "quest" and C.accentHi or C.text)
     end
   end)
-  list:SetPoint("TOPLEFT", status, "BOTTOMLEFT", -14, -8)
+  local LIST_Y, LIST_Y_ANSWERING = 32, 50
+  list:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -LIST_Y)
   list:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 0)
   f.list = list
 
@@ -244,10 +254,10 @@ function V.Create(parent)
     if name then
       answering.text:SetText("Answering " .. name .. "  ·  Share whispers them  (click to stop)")
       answering:Show()
-      list:SetPoint("TOPLEFT", answering, "BOTTOMLEFT", -14, -8)
+      list:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -LIST_Y_ANSWERING)
     else
       answering:Hide()
-      list:SetPoint("TOPLEFT", status, "BOTTOMLEFT", -14, -8)
+      list:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -LIST_Y)
     end
   end
 

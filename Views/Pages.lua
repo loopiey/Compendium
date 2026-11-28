@@ -14,6 +14,11 @@ local function note(rows, text, tone)
   rows[#rows + 1] = { type = "note", text = text, tone = tone }
 end
 
+-- The drop filter on item pages, kept for the account: "all", "normal", "elite" or "boss"
+P.DROP_CLASSES = { { key = "normal", label = "Normal" }, { key = "elite", label = "Elite" }, { key = "boss", label = "Boss" } }
+function P.DropFilter() return (ns.db and ns.db.dropFilter) or "all" end
+function P.SetDropFilter(v) if ns.db then ns.db.dropFilter = v end end
+
 local function pct(r)
   if not r then return nil end
   if r >= 10 then return ("%d%%"):format(math.floor(r + 0.5)) end
@@ -34,6 +39,41 @@ local function npcEntry(id, tag, num)
   return {
     type = "entry", kind = "npc", id = id, name = npc.name, detail = table.concat(bits, " · "),
     tag = tag or D.FactionText(npc.friendly), num = num,
+    shapeData = { vendor = D.IsVendor(npc.flags), friendly = npc.friendly ~= nil },
+  }
+end
+
+-- In "Sold by": who and where, the faction that can shop there, and the price. No level or Vendor tag: the
+-- section already says it.
+local VENDOR_FACTION = { A = "Alliance", H = "Horde", AH = "Both" }
+local function vendorEntry(id, price)
+  local npc = D.Npc(id)
+  if not npc or not npc.name then return nil end
+  local _, zone = D.MainZone("npc", id)
+  local bits = {}
+  if npc.subName and npc.subName ~= "" then bits[#bits + 1] = npc.subName end
+  bits[#bits + 1] = zone
+  return {
+    type = "entry", kind = "npc", id = id, name = npc.name, detail = table.concat(bits, " · "),
+    tag = VENDOR_FACTION[npc.friendly] or "Hostile", num = price,
+    shapeData = { vendor = true, friendly = npc.friendly ~= nil },
+  }
+end
+
+-- In "Dropped by": level and zone (what matters for farming), Boss / Elite / Rare as the tag, the chance.
+local CLASS_TAG = { boss = "Boss", elite = "Elite" }
+local function dropEntry(id, num)
+  local npc = D.Npc(id)
+  if not npc or not npc.name then return nil end
+  local _, zone = D.MainZone("npc", id)
+  local bits = {}
+  local lvl = D.LevelText(npc.minLevel, npc.maxLevel)
+  if lvl then bits[#bits + 1] = lvl end
+  bits[#bits + 1] = zone
+  local tag = CLASS_TAG[D.NpcClass(id)] or (npc.rank == 4 and "Rare") or nil
+  return {
+    type = "entry", kind = "npc", id = id, name = npc.name, detail = table.concat(bits, " · "),
+    tag = tag, tagGold = tag == "Boss", num = num,
     shapeData = { vendor = D.IsVendor(npc.flags), friendly = npc.friendly ~= nil },
   }
 end
@@ -105,27 +145,56 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Craft tree rows
 ---------------------------------------------------------------------------------------------------------------------
--- The tag for where a reagent comes from: its profession when it is crafted, else its main source.
-function P.SourceTag(itemID, node)
-  local g = R.Gather(itemID)
-  if g then return R.GATHER_SKILL[g], true end
-  if node and node.recipe then return R.SkillName(node.skill) or "Crafted", true end
+local function has(t) return type(t) == "table" and #t > 0 end
+
+-- Every way to get an item, as tags: { {text, gold}, ... }. Professions are gold. The order puts the real
+-- source first: the gathering skill, then crafting when that is how you make it (or when the tree breaks it
+-- down here), else drops, vendors and the rest before the craft (an essence drops; its transmute comes second).
+function P.SourceTags(itemID, node)
   local info = D.Item(itemID)
-  if info.vendors and #info.vendors > 0 then return "Vendor" end
-  if info.npcDrops and #info.npcDrops > 0 then return "Drop" end
-  if info.objectDrops and #info.objectDrops > 0 then return "Gather" end
-  if info.itemDrops and #info.itemDrops > 0 then return "Container" end
-  if info.questRewards and #info.questRewards > 0 then return "Quest" end
-  if not info.known then return "New in Forever" end
-  return "AH"
+  local gather = R.Gather(itemID)
+  local tags, seen = {}, {}
+  local function add(text, gold)
+    if text and not seen[text] then seen[text] = true; tags[#tags + 1] = { text = text, gold = gold } end
+  end
+  local function crafts()
+    for _, rid in ipairs(R.For(itemID) or {}) do add(R.SkillName(R.Get(rid).skill) or "Crafted", true) end
+  end
+  local function natural()
+    if has(info.npcDrops) then add("Drop") end
+    if has(info.vendors) then add("Vendor") end
+    if has(info.objectDrops) and gather ~= "herb" and gather ~= "ore" then add("Object") end
+    if has(info.itemDrops) then add("Container") end
+    if has(info.questRewards) then add("Quest") end
+  end
+  if gather then add(R.GATHER_SKILL[gather], true) end
+  if (node and node.open and node.recipe) or not R.CraftIsSecondary(itemID) then
+    crafts(); natural()
+  else
+    natural(); crafts()
+  end
+  if #tags == 0 then add(info.known and "Unknown" or "New in Forever") end
+  return tags
+end
+
+-- The first tag only, where one fits (kept for callers that show one)
+function P.SourceTag(itemID, node)
+  local t = P.SourceTags(itemID, node)[1]
+  return t.text, t.gold
+end
+
+-- "Recipe", "Pattern", "Plans", "Schematic", "Formula", "Manual" or "Design": the word the item's name starts with
+local RECIPE_WORDS = { Recipe = true, Pattern = true, Plans = true, Schematic = true, Formula = true, Manual = true, Design = true }
+function P.RecipeWord(itemID)
+  local word = (R.ItemName(itemID) or ""):match("^(%a+):")
+  return RECIPE_WORDS[word] and word or "Recipe"
 end
 
 local function treeRows(rows, node)
   for _, child in ipairs(node.children) do
-    local tag, gold = P.SourceTag(child.item, child)
     rows[#rows + 1] = {
       type = "tree", node = child, id = child.item, kind = "item", depth = child.depth,
-      name = R.ItemName(child.item) or ("#" .. child.item), tag = tag, tagGold = gold,
+      name = R.ItemName(child.item) or ("#" .. child.item), tags = P.SourceTags(child.item, child),
     }
     if child.open then treeRows(rows, child) end
   end
@@ -200,7 +269,7 @@ local function craftRows(page, rows, id, state)
     note(rows, "Open your " .. skill .. " window once, and Compendium remembers which recipes you know.")
   end
   for _, pat in ipairs(rec.teach or {}) do
-    local e = P.ItemEntry(pat, "Pattern")
+    local e = P.ItemEntry(pat, P.RecipeWord(pat))
     if e then rows[#rows + 1] = e end
   end
 
@@ -247,7 +316,13 @@ local function itemPage(id, state)
     end
     rows[#rows + 1] = { type = "spacer" }
   end
-  local crafted = craftRows(page, rows, id, state)
+  -- the recipe tree: first when crafting is how you get it, after the sources when it mostly drops (an essence
+  -- with only a transmute) or is gathered
+  local craftList = {}
+  local crafted = craftRows(page, craftList, id, state)
+  local secondary = R.CraftIsSecondary(id)
+  local function addCraft() for _, r in ipairs(craftList) do rows[#rows + 1] = r end end
+  if not secondary then addCraft() end
 
   local _, itemType, subType, equipLoc = U.GetItemInfoInstant(id)
   local bits = {}
@@ -257,12 +332,13 @@ local function itemPage(id, state)
   if type(info.itemLevel) == "number" and info.itemLevel > 0 then bits[#bits + 1] = "ilvl " .. info.itemLevel end
   if type(info.requiredLevel) == "number" and info.requiredLevel > 1 then bits[#bits + 1] = "req " .. info.requiredLevel end
   if gather then bits[#bits + 1] = R.GATHER_SKILL[gather]
-  elseif crafted then bits[#bits + 1] = "Crafted by " .. page.craftLine end
+  elseif crafted and not secondary then bits[#bits + 1] = "Crafted by " .. page.craftLine
+  elseif crafted then bits[#bits + 1] = "also " .. page.craftLine end
   bits[#bits + 1] = "#" .. id
   page.subtitle = table.concat(bits, " · ")
 
   local found = 0
-  -- drops, best chance first
+  -- drops, best chance first, with a Normal / Elite / Boss filter when the droppers differ
   local drops = {}
   for _, npc in ipairs(info.npcDrops or {}) do drops[#drops + 1] = npc end
   if #drops > 0 then
@@ -271,24 +347,57 @@ local function itemPage(id, state)
       if ra ~= rb then return ra > rb end
       return a < b
     end)
-    local at = #rows + 1
-    section(rows, "Dropped by", nil, "chance where known")
-    local n = 0
+    local entries, counts = {}, { all = 0, normal = 0, elite = 0, boss = 0 }
     for _, npc in ipairs(drops) do
-      local e = npcEntry(npc, "Drop", pct(D.DropRate(id, npc)))
-      if e then rows[#rows + 1] = e; n = n + 1 end
+      local e = dropEntry(npc, pct(D.DropRate(id, npc)))
+      if e then
+        e.class = D.NpcClass(npc)
+        entries[#entries + 1] = e
+        counts.all = counts.all + 1
+        counts[e.class] = counts[e.class] + 1
+      end
     end
-    if n == 0 then table.remove(rows, at) else rows[at].count = n end
-    found = found + n
+    if #entries > 0 then
+      section(rows, "Dropped by", #entries, "chance where known")
+      local options = { { key = "all", label = "All", count = counts.all } }
+      for _, c in ipairs(P.DROP_CLASSES) do
+        if counts[c.key] > 0 then options[#options + 1] = { key = c.key, label = c.label, count = counts[c.key] } end
+      end
+      local filter = "all"
+      if #options > 2 then
+        filter = P.DropFilter()
+        rows[#rows + 1] = { type = "filter", key = "drops", value = filter, options = options }
+      end
+      local shown = 0
+      for _, e in ipairs(entries) do
+        if filter == "all" or e.class == filter then rows[#rows + 1] = e; shown = shown + 1 end
+      end
+      if shown == 0 then
+        note(rows, ("No %s mob drops it. Pick another filter above."):format(filter == "boss" and "boss" or filter))
+      end
+      found = found + #entries
+    end
   end
   if gather == "herb" or gather == "ore" then
     found = found + #(info.objectDrops or {})   -- already listed under Gathered
   else
     found = found + addSection(rows, "Found in", info.objectDrops, objectEntry, "Object")
   end
-  found = found + addSection(rows, "Sold by", info.vendors, npcEntry, "Vendor")
+  if has(info.vendors) then
+    local price = R.Money(R.VendorPrice(id))
+    local at = #rows + 1
+    section(rows, "Sold by", nil, price and "price each" or nil)
+    local n = 0
+    for _, npc in ipairs(info.vendors) do
+      local e = vendorEntry(npc, price)
+      if e then rows[#rows + 1] = e; n = n + 1 end
+    end
+    if n == 0 then table.remove(rows, at) else rows[at].count = n end
+    found = found + n
+  end
   found = found + addSection(rows, "Quest reward", info.questRewards, questEntry, "Reward")
   found = found + addSection(rows, "Inside", info.itemDrops, P.ItemEntry, "Container")
+  if secondary then addCraft() end
   if type(info.startQuest) == "number" and info.startQuest > 0 then
     addSection(rows, "Starts a quest", { info.startQuest }, questEntry, "Starts")
   end

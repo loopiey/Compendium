@@ -162,14 +162,21 @@ local function sortedDrops(itemId, ids)
   return list
 end
 
+-- The recipe to share, or nil when an essence's only recipe is a transmute: that shares where it drops.
+-- (A bar still shares its smelting: one ore per bar is the useful answer.)
+local function shareRecipe(id)
+  local R = ns.Recipes
+  if R.CraftIsSecondary(id) and not R.Gather(id) then return nil end
+  return R.Pick(id)
+end
+
 local function itemLine(id, room)
   local info = D.Item(id)
   local clauses = {}
-  local rid = ns.Recipes.Pick(id)
+  local rid = shareRecipe(id)
   local drops = sortedDrops(id, info.npcDrops)
   if #drops > 0 then
-    local prefix = rid and " Drops from " or " drops from "   -- after a recipe it starts a sentence
-    clauses[#clauses + 1] = function(left) return npcsByZone(drops, prefix, ".", left) end
+    clauses[#clauses + 1] = function(left) return npcsByZone(drops, " drops from ", ".", left) end
   end
   if info.objectDrops and #info.objectDrops > 0 then
     clauses[#clauses + 1] = function(left)
@@ -230,13 +237,7 @@ local function itemLine(id, room)
       local makes = (" (makes %d)"):format(rec.out[2])
       if #cur + #makes <= room then cur = cur .. makes end
     end
-    -- room left on the last line: where it comes from besides crafting
-    for _, clause in ipairs(clauses) do
-      local left = room - #cur - 1
-      if left <= 8 then break end
-      local s = clause(left)
-      if s and #cur + 1 + #s <= room then cur = cur .. "." .. s end
-    end
+    -- a crafted item is answered by its reagents; drops and quests would only cost another line
     lines[#lines + 1] = cur
     return lines
   end
@@ -339,7 +340,7 @@ function S.Build(kind, id, key, callback)
   if kind == "item" then
     -- the item and, when crafted, its reagents: wait for every link the client can give
     local ids = { id }
-    local rid = ns.Recipes.Pick(id)
+    local rid = shareRecipe(id)
     if rid then for _, r in ipairs(ns.Recipes.Get(rid).reagents) do ids[#ids + 1] = r[1] end end
     local waiting = 0
     for _, it in ipairs(ids) do

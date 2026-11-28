@@ -53,6 +53,14 @@ function G.Remove(kind, id)
   end
 end
 
+function G.Clear()
+  if not ns.char then return 0 end
+  local n = #list()
+  ns.char.goals = {}
+  if n > 0 then ns.Fire("GOALS_CHANGED") end
+  return n
+end
+
 -- Goals you have reached leave the list.
 local function check()
   if not ns.char or not ns.char.goals then return end

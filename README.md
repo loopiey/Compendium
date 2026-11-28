@@ -10,8 +10,8 @@ Type **`/db`** to open it.
 
 **See where things come from.** Every item page lists its sources:
 - gathered: Herbalism, Mining, Skinning or Disenchant, with the herb or ore nodes
-- dropped by, with the drop chance where it is known
-- sold by
+- dropped by, with the drop chance where it is known. Filter the list by Normal, Elite or Boss mobs.
+- sold by, with the price and the faction that can shop there
 - quest reward
 - found in a chest or container
 
@@ -19,7 +19,7 @@ NPC pages show where the NPC stands, what it drops or sells, and its quests. Que
 
 **Follow crafting chains.** A crafted item shows *Crafted from* as a tree with:
 - how many of each reagent you need
-- where each one comes from
+- every way to get each one (Herbalism, Drop, Vendor, Alchemy...), the real source first
 - how many you have in your bags and bank
 - what it costs (vendor, or the auction house with Auctionator)
 
@@ -27,7 +27,7 @@ Click a reagent to open its page, or its arrow to open its own recipe in place, 
 
 Open each profession window once per character, and Compendium remembers which recipes you know.
 
-**Goals on screen.** Press **Add goal** on an item's page and choose how many you want. A small tracker on your screen shows each goal with how many you have. For crafted goals it also lists the reagents you still lack. A goal leaves the list when you reach it. Drag the tracker's title to move it; click its title to fold it.
+**Goals on screen.** Press **Add goal** on an item's page and choose how many you want. A small tracker on your screen shows each goal with how many you have. For crafted goals it also lists the reagents you still lack. A goal leaves the list when you reach it. The x on a goal removes it. Drag the tracker's title to move it; click its title to fold it.
 
 **Answer in chat.** *Share in chat* writes a ready answer with real item links into your chat box: Whisper, Party, Raid, Guild, Say, or the chat box you have open. You press Enter. A long recipe takes a few lines; the next line opens after you send one. Addons can't send chat lines on Forever, so the last step is always yours.
 
@@ -42,6 +42,7 @@ Open each profession window once per character, and Compendium remembers which r
 | `/db` | open or close the window |
 | `/db <name>` | search for it |
 | `/db goals show` / `hide` | show or hide the goal tracker |
+| `/db goals clear` | remove every goal |
 | `/db mod shift` / `alt` / `ctrl` / `none` | which key + click on a chat link opens it here |
 | `/db answer on` / `off` | the *Answer with Compendium* entry on chat names |
 

@@ -68,6 +68,44 @@ function R.Gather(itemID)
   return kind
 end
 
+-- A swap: one reagent in, the same count out, on a cooldown or named Transmute (Earth to Water). Not a real
+-- source when the item also drops: you farm essences, the transmute only trades one for another.
+local function isSwap(rid)
+  local rec = R.Get(rid)
+  if #rec.reagents ~= 1 or rec.reagents[1][2] ~= rec.out[2] then return false end
+  return rec.cd ~= nil or (rec.name or ""):find("^Transmute") ~= nil
+end
+
+local function hasNaturalSource(itemID)
+  local info = D.Item(itemID)
+  for _, key in ipairs({ "npcDrops", "objectDrops", "itemDrops", "vendors", "questRewards" }) do
+    local t = info[key]
+    if type(t) == "table" and #t > 0 then return true end
+  end
+  return false
+end
+
+-- Is crafting only the second way to get it? Gathered materials, and items whose every recipe is a swap while
+-- they also drop, sell or come from a quest. These open on their sources, and their recipe stays closed.
+local secondary = {}
+function R.CraftIsSecondary(itemID)
+  local v = secondary[itemID]
+  if v ~= nil then return v end
+  v = false
+  local list = R.For(itemID)
+  if list then
+    if R.Gather(itemID) then
+      v = true
+    else
+      local allSwaps = true
+      for _, rid in ipairs(list) do if not isSwap(rid) then allSwaps = false break end end
+      v = allSwaps and hasNaturalSource(itemID)
+    end
+  end
+  secondary[itemID] = v
+  return v
+end
+
 -- An item name even when QuestieDB doesn't have it (Forever-only reagents)
 function R.ItemName(itemID)
   return D.Name("item", itemID) or load().names[itemID]
@@ -210,10 +248,11 @@ end
 local MAX_DEPTH = 6
 
 -- Should a crafted reagent open up by default? Same profession as its parent, or a recipe you know.
--- Gathered materials (bars, leather from scraps) stay closed: you farm them, the arrow still opens them.
+-- Gathered materials (bars, leather from scraps) and dropped ones with only a transmute stay closed: you farm
+-- them, the arrow still opens them.
 function R.ExpandByDefault(parentSkill, rid)
   local rec = R.Get(rid)
-  if not rec or R.Gather(rec.out[1]) then return false end
+  if not rec or R.CraftIsSecondary(rec.out[1]) then return false end
   return rec.skill == parentSkill or R.Known(rid)
 end
 

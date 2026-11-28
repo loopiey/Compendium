@@ -21,9 +21,14 @@ local ENTRY_COLUMNS = {
   { key = "num", width = 64, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
 }
 
--- tree columns, measured from the right edge
-local AH_W, HAVE_W, TAG_W, GAP, PAD = 84, 56, 104, 10, 12
-local TAG_X = PAD + AH_W + GAP + HAVE_W + GAP + TAG_W
+-- tree columns, measured from the right edge. The source column grows with the window (it holds several tags).
+local AH_W, HAVE_W, GAP, PAD = 84, 56, 10, 12
+local MAX_TAGS = 4
+local function tagWidth(row)
+  local w = row:GetWidth()
+  return math.floor(math.max(104, math.min(200, (w > 0 and w or 600) * 0.28)))
+end
+local function tagX(row) return PAD + AH_W + GAP + HAVE_W + GAP + tagWidth(row) end
 
 local function makeTreeParts(row, view)
   row.sub = T.Fill(row, C.panel)
@@ -43,10 +48,10 @@ local function makeTreeParts(row, view)
   row.qty:SetJustifyH("RIGHT")
   row.qty:SetWidth(40)
   row.tname = T.Text(row, "medium", 13, C.text)
-  row.ttag = K.Tag(row)
-  row.ttag:SetPoint("LEFT", row, "RIGHT", -TAG_X, 0)
+  row.ttags = {}
+  for i = 1, MAX_TAGS do row.ttags[i] = K.Tag(row); row.ttags[i]:Hide() end
+  row.tmore = T.Text(row, "mono", 11, C.dim)
   row.srcHead = T.Text(row, "medium", 11, C.dim)
-  row.srcHead:SetPoint("LEFT", row, "RIGHT", -TAG_X, 0)
   row.have = T.Text(row, "mono", 12.5, C.num)
   row.have:SetJustifyH("RIGHT")
   row.have:SetWidth(HAVE_W)
@@ -63,9 +68,43 @@ local function layoutTree(row, depth)
   row.chev:SetPoint("LEFT", row, "LEFT", x - 3, 0)
   row.qty:ClearAllPoints()
   row.qty:SetPoint("LEFT", row, "LEFT", x + 14, 0)
+  local tx = tagX(row)
   row.tname:ClearAllPoints()
   row.tname:SetPoint("LEFT", row, "LEFT", x + 64, 0)
-  row.tname:SetPoint("RIGHT", row, "RIGHT", -(TAG_X + GAP), 0)
+  row.tname:SetPoint("RIGHT", row, "RIGHT", -(tx + GAP), 0)
+  row.srcHead:ClearAllPoints()
+  row.srcHead:SetPoint("LEFT", row, "RIGHT", -tx, 0)
+end
+
+-- the source tags, left to right while they fit the column; "+n" for the rest
+local function placeTags(row, tags)
+  local tx, room = tagX(row), tagWidth(row)
+  local n = tags and #tags or 0
+  local x, shown = 0, 0
+  for _, box in ipairs(row.ttags) do box:Hide() end
+  for i = 1, math.min(n, MAX_TAGS) do
+    local box = row.ttags[i]
+    box:Set(tags[i].text, tags[i].gold)
+    local w = box:GetWidth()
+    local reserve = i < n and 22 or 0          -- room for "+n" when more follow
+    if shown > 0 and x + w > room - reserve then box:Hide() break end
+    box:ClearAllPoints()
+    box:SetPoint("LEFT", row, "RIGHT", -tx + x, 0)
+    x, shown = x + w + 4, shown + 1
+  end
+  local rest = n - shown
+  if rest > 0 then
+    row.tmore:ClearAllPoints()
+    row.tmore:SetPoint("LEFT", row, "RIGHT", -tx + x, 0)
+    row.tmore:SetText("+" .. rest)
+    row.tmore:Show()
+  else
+    row.tmore:Hide()
+  end
+  -- every tag, for the tooltip
+  local all = {}
+  for _, t in ipairs(tags or {}) do all[#all + 1] = t.text end
+  row.tagText = table.concat(all, ", ")
 end
 
 local function makeRow(list, view)
@@ -91,6 +130,14 @@ local function makeRow(list, view)
   row.note:SetPoint("LEFT", 20, 0)
   row.note:SetPoint("RIGHT", -12, 0)
 
+  -- filter parts: a line of chips (the drop filter)
+  row.filter = CreateFrame("Frame", nil, row)
+  row.filter:SetPoint("TOPLEFT", 20, -2)
+  row.filter:SetPoint("TOPRIGHT", -12, -2)
+  row.filter:SetHeight(24)
+  row.filter.chips = {}
+  row.filter:Hide()
+
   makeTreeParts(row, view)
 
   row:RegisterForClicks("LeftButtonUp")
@@ -101,6 +148,9 @@ local function makeRow(list, view)
     if it.kind == "item" then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetItemByID(it.id)
+      if self.tagText and self.tagText ~= "" then
+        GameTooltip:AddLine("Source: " .. self.tagText, 0.88, 0.71, 0.3, true)
+      end
       GameTooltip:Show()
     elseif it.kind == "recipe" then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -137,7 +187,12 @@ local function showParts(row, mode)
   row.chev:SetShown(tree)
   row.qty:SetShown(tree or head)
   row.tname:SetShown(tree or head)
-  if not tree then row.ttag:Hide() end
+  if not tree then
+    for _, box in ipairs(row.ttags) do box:Hide() end
+    row.tmore:Hide()
+    row.tagText = nil
+  end
+  row.filter:SetShown(mode == "filter")
   row.srcHead:SetShown(head)
   row.have:SetShown(tree or head)
   row.ah:SetShown(tree or head)
@@ -174,7 +229,7 @@ local function updateTreeRow(row, it, view)
   row.chev.down:SetShown(node.recipe ~= nil and node.open)
   row.chev:EnableMouse(node.recipe ~= nil)
 
-  row.ttag:Set(it.tag, it.tagGold)
+  placeTags(row, it.tags)
   row.have:SetText(node.have)
   T.SetColor(row.have, (node.have >= node.need and C.green) or (node.have == 0 and C.dim) or C.num)
   local price, where = R.BuyPrice(node.item)
@@ -193,6 +248,10 @@ local function updateRow(row, it, view)
     row.title:SetText(it.text:upper())
     row.count:SetText(it.count and tostring(it.count) or "")
     row.hint:SetText(it.hint or "")
+    -- an empty font string has no size to anchor to: the hint follows the title when there is no count
+    row.hint:ClearAllPoints()
+    row.hint:SetPoint("LEFT", it.count and row.count or row.title, "RIGHT", it.count and 10 or 8, 0)
+    row.hint:SetPoint("RIGHT", -12, 0)
   elseif it.type == "note" then
     showParts(row, "note")
     row.line:Hide()
@@ -209,6 +268,30 @@ local function updateRow(row, it, view)
   elseif it.type == "spacer" then
     showParts(row, "spacer")
     row.line:Hide()
+  elseif it.type == "filter" then
+    showParts(row, "filter")
+    row.line:Hide()
+    local chips = row.filter.chips
+    for i, opt in ipairs(it.options) do
+      local chip = chips[i]
+      if not chip then
+        chip = K.Chip(row.filter, "")
+        chip:SetScript("OnClick", function(self)
+          if self.onPick then self.onPick() end
+        end)
+        chips[i] = chip
+      end
+      chip:SetLabel(opt.label)
+      chip:SetCount(opt.count)
+      chip:SetActive(opt.key == it.value)
+      chip.onPick = function()
+        if it.key == "drops" then P.SetDropFilter(opt.key) end
+        view:Reload()
+      end
+      chip:Show()
+    end
+    for i = #it.options + 1, #chips do chips[i]:Hide() end
+    K.FlowLayout(chips, row.filter, nil, 6)
   elseif it.type == "treehead" then
     showParts(row, "treehead")
     row.line:Show()

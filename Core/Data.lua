@@ -129,6 +129,37 @@ function D.LevelText(minL, maxL, rank)
   return s
 end
 
+function D.IsDungeon(areaId) return type(areaId) == "number" and dungeonName(areaId) ~= nil end
+
+-- "boss", "elite" or "normal", for the drop filter. QuestieDB's rank 3 is a boss. Dungeon bosses are mostly
+-- filed as elite, so an elite in a dungeon with a single spawn counts as a boss too (trash comes in packs).
+-- Rares that aren't elite are soloable: normal.
+local npcClass = {}
+function D.NpcClass(id)
+  local c = npcClass[id]
+  if c then return c end
+  local npc = D.Npc(id)
+  local rank, zone = npc and npc.rank, npc and npc.zoneID
+  if rank == 3 then
+    c = "boss"
+  elseif rank == 1 or rank == 2 then
+    c = "elite"
+    local spawns = D.Get("npc", id, "spawns")
+    local points, inDungeon = 0, D.IsDungeon(zone)
+    if type(spawns) == "table" then
+      for area, list in pairs(spawns) do
+        if D.IsDungeon(area) then inDungeon = true end
+        if type(list) == "table" then points = points + #list end
+      end
+    end
+    if inDungeon and points <= 1 then c = "boss" end
+  else
+    c = "normal"
+  end
+  npcClass[id] = c
+  return c
+end
+
 function D.FactionText(friendly)
   if friendly == "AH" then return "Friendly" end
   if friendly == "A" then return "Alliance" end
