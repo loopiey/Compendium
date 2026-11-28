@@ -51,7 +51,8 @@ end
 local zoneNames = {}
 local dungeonByArea
 
-local function dungeonName(areaId)
+-- QuestieDB's dungeon list: area (and its alternative areas) -> { name, zone, x, y } (the entrance, when known)
+local function dungeonInfo(areaId)
   if not dungeonByArea then
     dungeonByArea = {}
     local zdb = Q and Q.Support and Q.Support.Get and Q.Support.Get("ZoneDB")
@@ -59,15 +60,51 @@ local function dungeonName(areaId)
     if type(dungeons) == "table" then
       for id, entry in pairs(dungeons) do
         if type(entry) == "table" and type(entry[1]) == "string" then
-          dungeonByArea[id] = entry[1]
+          local info = { name = entry[1], zone = entry[3] }
+          local loc = type(entry[4]) == "table" and entry[4][1]
+          if type(loc) == "table" and type(loc[1]) == "number" then info.zone, info.x, info.y = loc[1], loc[2], loc[3] end
+          dungeonByArea[id] = info
           if type(entry[2]) == "table" then
-            for _, alt in ipairs(entry[2]) do dungeonByArea[alt] = entry[1] end
+            for _, alt in ipairs(entry[2]) do dungeonByArea[alt] = info end
           end
         end
       end
     end
   end
   return dungeonByArea[areaId]
+end
+local function dungeonName(areaId)
+  local d = dungeonInfo(areaId)
+  return d and d.name
+end
+
+-- a dungeon's name and entrance: name, zone area, x, y (percent); nil when the area isn't a dungeon
+function D.Dungeon(areaId)
+  local d = dungeonInfo(areaId)
+  if not d then return nil end
+  return d.name, d.zone, d.x, d.y
+end
+
+-- QuestieDB zone (AreaTable) IDs to the client's map IDs, for map pins: QuestieDB's own tables, decoded once.
+-- Spawn coordinates are percentages of that map (QuestieDB stores them for Forever already).
+local uiMapByArea
+local function decodeTable(v)
+  if type(v) == "table" then return v end
+  if type(v) ~= "string" then return nil end
+  local fn = loadstring(v)
+  local ok, t = pcall(fn or error)
+  return ok and type(t) == "table" and t or nil
+end
+function D.UiMap(areaId)
+  if not uiMapByArea then
+    uiMapByArea = {}
+    local zdb = Q and Q.Support and Q.Support.Get and Q.Support.Get("ZoneDB")
+    local p = zdb and zdb.private
+    for k, v in pairs(p and decodeTable(p.areaIdToUiMapId) or {}) do uiMapByArea[k] = v end
+    for k, v in pairs(p and decodeTable(p.areaIdToUiMapIdOverride) or {}) do uiMapByArea[k] = v end
+  end
+  local m = uiMapByArea[areaId]
+  return (type(m) == "number" and m > 0) and m or nil
 end
 
 function D.ZoneName(areaId)

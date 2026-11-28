@@ -60,6 +60,8 @@ function K.Glyph(parent, kind, size, c)
     f.bars = { glyphBar(f, s * 0.55, 1.6, -45, c, -s * 0.18, s * 0.05), glyphBar(f, s * 0.55, 1.6, 45, c, s * 0.18, s * 0.05) }
   elseif kind == "plus" then
     f.bars = { glyphBar(f, s, 1.6, 0, c), glyphBar(f, s, 1.6, 90, c) }
+  elseif kind == "check" then
+    f.bars = { glyphBar(f, s * 0.36, 1.8, -45, c, -s * 0.22, -s * 0.12), glyphBar(f, s * 0.68, 1.8, 48, c, s * 0.12, 0) }
   end
   function f:SetColor(col) for _, b in ipairs(self.bars) do b:SetColorTexture(col[1], col[2], col[3]) end end
   return f

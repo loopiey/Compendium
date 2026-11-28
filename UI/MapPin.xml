@@ -1,0 +1,12 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <!-- Compendium's world map pin. The mixin is in Views/Map.lua (loaded first); the pin draws itself in OnLoad. -->
+  <Frame name="CompendiumMapPinTemplate" mixin="CompendiumMapPinMixin" enableMouse="true" virtual="true">
+    <Size x="18" y="18"/>
+    <Scripts>
+      <OnLoad method="OnLoad"/>
+      <OnEnter method="OnMouseEnter"/>
+      <OnLeave method="OnMouseLeave"/>
+      <OnMouseUp method="OnMouseUp"/>
+    </Scripts>
+  </Frame>
+</Ui>

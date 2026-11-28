@@ -555,23 +555,40 @@ function V.Create(parent)
   local share = K.Button(head, "Share in chat", "default")
   share.tooltip = "Put a ready answer in your chat box. You press Enter to send it."
 
+  local mapBtn = K.Button(head, "Show on map", "default")
+  mapBtn.tooltip = "Pins on the world map: who drops it, sells it or holds it, and where. They stay until you take them off (the x on the map's legend, or this button again)."
+
   local title = T.Text(head, "semibold", 19, C.text)
   title:SetPoint("BOTTOMLEFT", icon, "RIGHT", 14, 2)
-  title:SetPoint("RIGHT", share, "LEFT", -16, 0)
   local subtitle = T.Text(head, "regular", 12.5, C.sub)
   subtitle:SetPoint("TOPLEFT", icon, "RIGHT", 14, -4)
-  subtitle:SetPoint("RIGHT", share, "LEFT", -16, 0)
 
-  -- items get Add goal at the right edge, with Share beside it; other pages only Share
-  local function placeButtons(itemID)
+  local MAP_KINDS = { item = true, npc = true, object = true, quest = true }
+
+  -- right to left: Add to Planner (items), Share, Show on map; the title ends before the last one shown
+  local function placeButtons(p)
+    local itemID = p and p.kind == "item" and p.id or nil
     addGoal:SetShown(itemID ~= nil)
-    share:ClearAllPoints()
+    share:SetShown(p ~= nil and not p.noShare)
+    mapBtn:SetShown(p ~= nil and MAP_KINDS[p.kind] == true)
     if itemID then
-      share:SetPoint("RIGHT", addGoal, "LEFT", -8, 0)
       local g = ns.Goals.Find("item", itemID)
       addGoal:SetLabel(g and ("In Planner: " .. (g.count or 1)) or "Add to Planner")
-    else
-      share:SetPoint("RIGHT", -20, 0)
+    end
+    if p and mapBtn:IsShown() then
+      mapBtn:SetLabel(ns.Map.IsShowing(p.kind, p.id) and "Hide from map" or "Show on map")
+    end
+    local last
+    for _, b in ipairs({ addGoal, share, mapBtn }) do
+      if b:IsShown() then
+        b:ClearAllPoints()
+        if last then b:SetPoint("RIGHT", last, "LEFT", -8, 0) else b:SetPoint("RIGHT", -20, 0) end
+        last = b
+      end
+    end
+    for _, fs in ipairs({ title, subtitle }) do
+      fs:SetPoint("RIGHT", head, "RIGHT", -20, 0)
+      if last then fs:SetPoint("RIGHT", last, "LEFT", -16, 0) end
     end
   end
 
@@ -634,8 +651,7 @@ function V.Create(parent)
       icon:SetShape(K.ShapeFor(page.shape.kind, page.shape.data))
     end
     back:SetEnabled(#history > 0)
-    placeButtons(page.kind == "item" and page.id or nil)
-    share:SetShown(not page.noShare)
+    placeButtons(page)
     if page.totals then
       totals:Set(page.totals)
       totals:Show()
@@ -751,7 +767,11 @@ function V.Create(parent)
     ns.SharePopup.Hide()
     ns.GoalPopup.Toggle(self, page.id)
   end)
-  ns.Listen("GOALS_CHANGED", function() if page then placeButtons(page.kind == "item" and page.id or nil) end end)
+  mapBtn:SetScript("OnClick", function()
+    if page then ns.Map.Toggle(page.kind, page.id) end
+  end)
+  ns.Listen("GOALS_CHANGED", function() if page then placeButtons(page) end end)
+  ns.Listen("MAP_CHANGED", function() if page then placeButtons(page) end end)
 
   local pending = false
   function f:QueueRefresh()
@@ -779,7 +799,7 @@ function V.Create(parent)
     pcall(api.RegisterForDBUpdate, ns.NAME, function() if page and page.tree then f:Reload() end end)
   end
 
-  local foot1 = "Sources: QuestieDB " .. (D.questieVersion or "") .. " · recipes: Forever " .. (R.Build() or "?")
+  local foot1 = "Sources: QuestieDB " .. (D.questieVersion or "") .. " · drop chances: Wowhead, CMaNGOS · recipes: Forever " .. (R.Build() or "?")
   footText:SetText(foot1 .. (R.HasAuctionator() and " · prices: Auctionator" or " · AH prices need Auctionator")
     .. " · Shift-click a row to link it")
   paintHeader()
