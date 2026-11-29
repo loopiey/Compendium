@@ -267,7 +267,7 @@ end
 local function makeGoldBox(win)
   local f = CreateFrame("Frame", nil, win.head)
   f:SetSize(220, 28)
-  f:SetPoint("RIGHT", win.head, "RIGHT", -96, 0)
+  f:SetPoint("RIGHT", win.head, "RIGHT", -50, 0)
   local box = CreateFrame("EditBox", nil, f)
   box:SetSize(76, 26)
   box:SetPoint("RIGHT", 0, 0)
@@ -281,6 +281,7 @@ local function makeGoldBox(win)
   local label = T.Text(f, "regular", 12, C.sub)
   label:SetPoint("RIGHT", box, "LEFT", -8, 0)
   label:SetText("Your gold per hour")
+  f.label, f.box = label, box
 
   local function show()
     box:SetText(R.Money(PL.GoldPerHour()) or "")
@@ -306,6 +307,26 @@ local function makeGoldBox(win)
     GameTooltip:Show()
   end)
   box:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+  -- Never over the tabs: with less room the label gets short ("Gold / h"), then goes (the box's tooltip says it).
+  local LABELS = { { "Your gold per hour", 112 }, { "Gold / h", 50 } }
+  function f:Fit()
+    local tabsRight, right = win.tabs:GetRight(), win.head:GetRight()
+    if not tabsRight or not right then return end
+    local room = (right - 50) - tabsRight - 16            -- from the tabs' end to the box's right edge
+    local text
+    for _, l in ipairs(LABELS) do
+      if room >= 76 + 8 + l[2] then text = l[1] break end
+    end
+    label:SetText(text or "")
+    label:SetShown(text ~= nil)
+    box:SetShown(room >= 76)
+  end
+  win.head:HookScript("OnSizeChanged", function() if f:IsShown() then f:Fit() end end)
+  f:SetScript("OnShow", function(self)
+    self:Fit()
+    C_Timer.After(0, function() if self:IsShown() then self:Fit() end end)   -- the tabs measured once their font loaded
+  end)
+
   f.Sync = show
   show()
   return f

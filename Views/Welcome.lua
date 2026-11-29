@@ -27,23 +27,51 @@ local CARDS = {
 local COLS, GAP, CARD_H, MAX_W = 3, 12, 92, 780
 local LINE_H, MAX_REMINDERS = 22, 4
 
--- A link to copy: addons can't open a browser, so the link sits selected in a box for Ctrl+C.
-StaticPopupDialogs = StaticPopupDialogs or {}
-StaticPopupDialogs.TOMEOFFOREVER_LINK = {
-  text = "Ctrl+C copies the link:",
-  button1 = CLOSE or "Close",
-  hasEditBox = true,
-  editBoxWidth = 340,
-  OnShow = function(self, link)
-    local box = self.editBox or self.EditBox
-    if box then box:SetText(link or ""); box:HighlightText(); box:SetFocus() end
-  end,
-  EditBoxOnEnterPressed = function(self) self:GetParent():Hide() end,
-  EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
-  timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-}
+-- A link to copy: addons can't open a browser, so the link sits selected in a box for Ctrl+C. TOF's own box, not
+-- one of Blizzard's popups (those are shared by the whole interface; an addon showing one can be blamed later for
+-- what Blizzard's next popup does).
+local linkBox
 function W.ShowLink(link)
-  if StaticPopup_Show then StaticPopup_Show("TOMEOFFOREVER_LINK", nil, nil, link) end
+  if not linkBox then
+    local name = ns.KEY .. "LinkBox"
+    local f = CreateFrame("Frame", name, UIParent)
+    f:SetSize(440, 104)
+    f:SetPoint("CENTER", 0, 120)
+    f:SetFrameStrata("DIALOG")
+    f:EnableMouse(true)
+    T.Fill(f, C.panel)
+    T.Border(f, C.border)
+    local title = T.Text(f, "medium", 12.5, C.sub)
+    title:SetPoint("TOPLEFT", 16, -14)
+    title:SetText("Ctrl+C copies the link")
+    local close = K.IconButton(f, "close", 22)
+    close:SetPoint("TOPRIGHT", -8, -8)
+    close:SetScript("OnClick", function() f:Hide() end)
+    local box = CreateFrame("EditBox", nil, f)
+    box:SetPoint("TOPLEFT", 16, -42)
+    box:SetPoint("TOPRIGHT", -16, -42)
+    box:SetHeight(28)
+    box:SetAutoFocus(false)
+    box:SetFontObject(T.Font("mono", 12.5))
+    box:SetTextColor(C.text[1], C.text[2], C.text[3])
+    box:SetTextInsets(8, 8, 0, 0)
+    T.Fill(box, C.input)
+    T.Border(box, C.accent)
+    box:SetScript("OnEscapePressed", function() f:Hide() end)
+    box:SetScript("OnEnterPressed", function() f:Hide() end)
+    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(f.link); self:HighlightText() end end)
+    local hint = T.Text(f, "regular", 11.5, C.dim)
+    hint:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -8)
+    hint:SetText("Then paste it in your browser.")
+    f.box = box
+    table.insert(UISpecialFrames, name)   -- Escape closes it
+    linkBox = f
+  end
+  linkBox.link = link
+  linkBox.box:SetText(link)
+  linkBox:Show()
+  linkBox.box:SetFocus()
+  linkBox.box:HighlightText()
 end
 
 -- What is worth a look today: { icon, text, tab }

@@ -24,7 +24,7 @@ end
 local function build()
   ns.db.window = ns.db.window or {}
   win = K.Window(ns.KEY .. "MainWindow", {
-    title = ns.NAME, icon = ns.PATH .. "Media\\Icon", width = 1040, height = 660, minWidth = 820, minHeight = 480, save = ns.db.window,
+    title = ns.NAME, icon = ns.PATH .. "Media\\Icon", width = 1040, height = 660, minWidth = 860, minHeight = 480, save = ns.db.window,
   })
 
   local I = ns.ICONS
@@ -292,10 +292,12 @@ ns.Listen("LOADED", function()
   text:SetText("Tome of Forever's settings are in its own window: the Settings tab. /db settings opens it too.")
   local open = K.Button(panel, "Open Tome of Forever settings", "primary")
   open:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -16)
+  -- TOF's window comes up in front; the game's Options stay as they are (closing them from an addon's code leaves
+  -- Blizzard's settings code "tainted", and the game then blocks its next protected action, blaming the addon)
   open:SetScript("OnClick", function()
     if InCombatLockdown() then ns.Print("after combat: /db settings") return end
-    if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
     UI.ShowSettings()
+    if win then win:Raise() end
   end)
   local category = Settings.RegisterCanvasLayoutCategory(panel, ns.NAME)
   Settings.RegisterAddOnCategory(category)
