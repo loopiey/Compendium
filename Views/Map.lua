@@ -57,11 +57,13 @@ function Pin:OnAcquired(p)
   self:SetPosition(p.x, p.y)
   local t = PN.TYPE[p.e.type] or PN.TYPE.object
   local c = C[t.color] or C.accent
-  local size = (t.size or PIN_SIZE) * PN.Scale()
+  local area = PN.Style() == "areas" and t.shape == "circle"
+  local size = (area and PN.AREA_SIZE or t.size or PIN_SIZE) * PN.Scale()
   self:SetSize(size, size)
-  self.glow:SetSize(size * 2, size * 2)
-  self:SetAlpha(PN.Alpha())
-  self.tex:SetTexture(TEX .. t.shape)
+  self.glow:SetSize(size * (area and 1.2 or 2.2), size * (area and 1.2 or 2.2))
+  self.restAlpha = PN.Alpha() * (area and 0.55 or 1)
+  self:SetAlpha(self.restAlpha)
+  self.tex:SetTexture(TEX .. (area and "area" or t.shape))
   self.tex:SetVertexColor(c[1], c[2], c[3])
   self.glow:SetVertexColor(c[1], c[2], c[3], 0.9)
   self.glow:Hide()
@@ -105,7 +107,7 @@ end
 
 function Pin:OnMouseLeave()
   self.glow:Hide()
-  self:SetAlpha(PN.Alpha())
+  self:SetAlpha(self.restAlpha or PN.Alpha())
   if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 end
 
@@ -265,6 +267,7 @@ function M.UpdateLegend()
       T.SetBorder(r.boxEdge, on and C.accent or C.iconEdge)
       local c = C[t.color] or C.accent
       r.shape:SetTexture(TEX .. t.shape)
+      r.shape:SetSize(t.shape == "circle" and 10 or 14, t.shape == "circle" and 10 or 14)
       r.shape:SetVertexColor(c[1], c[2], c[3])
       r.label:SetText(t.label)
       T.SetColor(r.label, on and C.num or C.dim)

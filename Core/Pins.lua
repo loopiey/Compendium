@@ -7,30 +7,31 @@ local D, R = ns.Data, ns.Recipes
 local PN = {}
 ns.Pins = PN
 
--- legend order; shape names are the textures in Media/Pins. size: pixels at medium pin size. Shapes that fill their
--- square (leaf, circle, square) are drawn smaller than the diamond so they look the same weight; herbs and ore,
--- which come in hundreds, smallest.
+-- legend order. Pins are dots in the kind's color (Media/Pins/circle), quest givers a ! or ?. size: pixels at
+-- medium. With the "areas" style the dots become soft patches that run together where a mob is common.
 PN.TYPES = {
-  { key = "drop", label = "Drops it", shape = "diamond", color = "red", size = 18 },
-  { key = "enemy", label = "Enemy", shape = "diamond", color = "red", size = 18 },
-  { key = "npc", label = "NPC", shape = "diamond", color = "green", size = 18 },
-  { key = "vendor", label = "Vendor", shape = "circle", color = "blue", size = 14 },
-  { key = "object", label = "Object / chest", shape = "square", color = "teal", size = 14 },
-  { key = "herb", label = "Herb", shape = "leaf", color = "green", size = 12 },
-  { key = "ore", label = "Ore", shape = "hex", color = "orange", size = 13 },
-  { key = "quest", label = "Quest giver", shape = "quest", color = "accent", size = 18 },
-  { key = "turnin", label = "Turn in", shape = "questEnd", color = "accent", size = 18 },
+  { key = "drop", label = "Drops it", shape = "circle", color = "red", size = 10 },
+  { key = "enemy", label = "Enemy", shape = "circle", color = "red", size = 10 },
+  { key = "npc", label = "NPC", shape = "circle", color = "green", size = 10 },
+  { key = "vendor", label = "Vendor", shape = "circle", color = "blue", size = 10 },
+  { key = "object", label = "Object / chest", shape = "circle", color = "teal", size = 10 },
+  { key = "herb", label = "Herb", shape = "circle", color = "green", size = 9 },
+  { key = "ore", label = "Ore", shape = "circle", color = "orange", size = 9 },
+  { key = "quest", label = "Quest giver", shape = "quest", color = "accent", size = 16 },
+  { key = "turnin", label = "Turn in", shape = "questEnd", color = "accent", size = 16 },
 }
+PN.AREA_SIZE = 44
 
--- settings: pin size and opacity
-PN.SIZES = { small = 0.8, medium = 1, large = 1.25 }
+-- settings: style, size and opacity
+PN.SIZES = { small = 0.8, medium = 1, large = 1.3 }
 PN.OPACITY = { [60] = 0.6, [80] = 0.8, [100] = 1 }
+function PN.Style() return (ns.db and ns.db.pinStyle) or "dots" end
 function PN.Scale() return PN.SIZES[ns.db and ns.db.pinSize or "medium"] or 1 end
 function PN.Alpha() return PN.OPACITY[ns.db and ns.db.pinOpacity or 80] or 0.8 end
 PN.TYPE = {}
 for i, t in ipairs(PN.TYPES) do t.order = i; PN.TYPE[t.key] = t end
 
-PN.MAX_PER_MAP = 300        -- the best pins first (highest drop chance); more only clutters the map
+PN.MAX_PER_MAP = 600        -- above this, every NPC and object is thinned to its share (none left out)
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Building
@@ -95,16 +96,40 @@ local function pct(r)
   return ns.Pages and ns.Pages.Pct and ns.Pages.Pct(r) or (r and ("%.1f%%"):format(r))
 end
 
--- keep the best pins of each map: entities ranked (drop chance), the rest dropped; then count and list zones
+-- Too many pins on one map: each entity keeps its share of the limit (at least one), spread over its spawns, so
+-- every mob that drops the item still shows. (Cutting by drop chance hid whole mobs.)
+local function thin(list)
+  local total = #list
+  if total <= PN.MAX_PER_MAP then return list end
+  local by, order = {}, {}
+  for _, p in ipairs(list) do
+    local l = by[p.e]
+    if not l then l = {}; by[p.e] = l; order[#order + 1] = p.e end
+    l[#l + 1] = p
+  end
+  local out = {}
+  for _, e in ipairs(order) do
+    local l = by[e]
+    local keep = math.max(1, math.floor(#l * PN.MAX_PER_MAP / total))
+    local step = #l / keep
+    for k = 0, keep - 1 do out[#out + 1] = l[math.floor(k * step) + 1] end
+  end
+  return out
+end
+
+PN.Thin = thin
+
+-- best drop chance drawn last (on top); then count and list zones
 local function finish(set)
   local zones = {}
   for m, list in pairs(set.byMap) do
+    list = thin(list)
+    set.byMap[m] = list
     table.sort(list, function(a, b)
-      if a.e.rank ~= b.e.rank then return a.e.rank > b.e.rank end
+      if a.e.rank ~= b.e.rank then return a.e.rank < b.e.rank end
       if a.e.id ~= b.e.id then return a.e.id < b.e.id end
       return a.x < b.x
     end)
-    for i = #list, PN.MAX_PER_MAP + 1, -1 do list[i] = nil end
     set.count = set.count + #list
     zones[#zones + 1] = { uiMap = m, count = #list }
   end

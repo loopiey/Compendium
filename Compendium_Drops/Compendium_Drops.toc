@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Compendium Drops
 ## Notes: Drop chances for Compendium, from the CMaNGOS classic database. Compendium loads it when it needs a chance.
-## Version: 0.6.0
+## Version: 0.7.0
 ## Author: loopiey
 ## Dependencies: Compendium
 ## LoadOnDemand: 1

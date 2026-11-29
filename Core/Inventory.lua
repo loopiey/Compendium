@@ -56,18 +56,43 @@ local function readBags(bags)
   return out
 end
 
+-- Container numbers come from the client (Enum.BagIndex) where it has them. Forever has a reagent bag at 5, so the
+-- bank's bags start after it; counting bank bags from NUM_BAG_SLOTS + 1 read the reagent bag as a bank bag.
+local BI = Enum and Enum.BagIndex
+
+local function addIf(list, id) if type(id) == "number" then list[#list + 1] = id end end
+
 local function bagIDs()
   local list = {}
-  for b = 0, (NUM_BAG_SLOTS or 4) do list[#list + 1] = b end
+  if BI and BI.Backpack then
+    addIf(list, BI.Backpack)
+    for i = 1, 4 do addIf(list, BI["Bag_" .. i]) end
+    addIf(list, BI.ReagentBag)
+  else
+    for b = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do list[#list + 1] = b end
+  end
   return list
 end
 
 local function bankIDs()
-  local list = { BANK_CONTAINER or -1 }
-  local first = (NUM_BAG_SLOTS or 4) + 1
-  for b = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do list[#list + 1] = b end
+  local list = {}
+  if BI and BI.Bank then
+    addIf(list, BI.Bank)
+    for i = 1, 7 do addIf(list, BI["BankBag_" .. i]) end
+    for i = 1, 6 do addIf(list, BI["CharacterBankTab_" .. i]) end
+    addIf(list, BI.Reagentbank)
+  else
+    list[1] = BANK_CONTAINER or -1
+    local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
+    for b = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do list[#list + 1] = b end
+  end
   return list
 end
+INV.BagIDs, INV.BankIDs = bagIDs, bankIDs
+
+-- bank copies saved before 0.7.0 may hold the reagent bag too: this character's is dropped (the next bank visit
+-- saves it again); other characters' totals were right, only split wrongly between bags and bank
+local BANK_FORMAT = 2
 
 local function readMail()
   local out, soonest = {}, nil
@@ -104,6 +129,7 @@ end
 local function saveBank()
   if not me or not bankOpen then return end
   me.bank, me.bankTime = readBags(bankIDs()), time()
+  me.bankFormat = BANK_FORMAT
   fire()
 end
 
@@ -127,6 +153,9 @@ ns.Listen("LOADED", function()
   local faction = UnitFactionGroup("player")
   me.faction = U.Readable(faction) and faction or me.faction
   INV.me = k
+  if me.bank and me.bankFormat ~= BANK_FORMAT then
+    me.bank, me.bankTime = nil, nil
+  end
 
   ns.On("PLAYER_ENTERING_WORLD", saveBags)
   ns.On("BAG_UPDATE_DELAYED", function()

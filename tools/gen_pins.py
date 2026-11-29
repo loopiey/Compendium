@@ -3,8 +3,9 @@
 
     python tools/gen_pins.py
 
-Each shape is white with a dark outline: the game tints the white with the pin's color (SetVertexColor) and the
-outline stays dark, so one texture serves every color. glow.tga is the soft ring shown on hover.
+Pins are dots (circle.tga) and quest marks (quest.tga "!", questEnd.tga "?"): white with a dark outline, so the game
+tints the white with the pin's color (SetVertexColor) and the outline stays dark. area.tga is a soft patch for the
+"areas" style (many of them run together into a region), glow.tga the soft ring shown on hover.
 Needs Pillow. Not shipped with the addon.
 """
 import math
@@ -104,6 +105,16 @@ def bang(question=False):
     return img
 
 
+def area():
+    """white, opaque in the middle, fading to nothing at the edge"""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    a = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(a).ellipse([S * 0.18, S * 0.18, S * 0.82, S * 0.82], fill=235)
+    a = a.filter(ImageFilter.GaussianBlur(S * 0.09))
+    img.paste(Image.new("RGBA", (S, S), FILL), (0, 0), a)
+    return img
+
+
 def glow():
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     a = Image.new("L", (S, S), 0)
@@ -122,17 +133,13 @@ def save(img, name):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    save(diamond(), "diamond")
     save(circle(), "circle")
-    save(square(), "square")
-    save(leaf(), "leaf")
-    save(hexagon(), "hex")
     save(bang(), "quest")
     save(bang(True), "questEnd")
+    save(area(), "area")
     save(glow(), "glow")
     # a preview sheet, tinted, for checking by eye (not shipped)
-    colors = {"diamond": (226, 86, 74), "circle": (79, 143, 247), "square": (62, 196, 181), "leaf": (98, 210, 111),
-              "hex": (240, 138, 60), "quest": (224, 180, 76), "questEnd": (224, 180, 76)}
+    colors = {"circle": (226, 86, 74), "area": (226, 86, 74), "quest": (224, 180, 76), "questEnd": (224, 180, 76)}
     sheet = Image.new("RGBA", (SIZE * len(colors) + 8 * (len(colors) + 1), SIZE + 16), (26, 33, 25, 255))
     for i, (name, c) in enumerate(colors.items()):
         im = Image.open(os.path.join(OUT, name + ".tga")).convert("RGBA")

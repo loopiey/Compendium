@@ -256,6 +256,13 @@ function D.ObjectDropRate(itemId, objectId)
   return nil
 end
 
+-- chance in percent that opening a container item (clam, lockbox) gives the item, from the CMaNGOS database
+function D.ContainerDropRate(itemId, boxId)
+  local r = ns.Drops and ns.Drops.Container(itemId, boxId)
+  if r then return r, ns.Drops.SOURCE end
+  return nil
+end
+
 -- QuestieDB's drop chances (Wowhead data for quest items), decoded once on first use.
 local dropRates
 function wowheadRate(itemId, npcId)

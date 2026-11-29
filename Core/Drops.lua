@@ -11,7 +11,7 @@ DR.ADDON = "Compendium_Drops"
 DR.SOURCE = "CMaNGOS"
 
 local data            -- nil: not tried yet, false: not installed
-local npcCache, objCache, refCache = {}, {}, {}
+local npcCache, objCache, boxCache, refCache = {}, {}, {}, {}
 
 local function load()
   if data ~= nil then return data end
@@ -82,6 +82,34 @@ local function objTable(objId)
   end
   objCache[objId] = t
   return t
+end
+
+local function boxTable(boxId)
+  if boxCache[boxId] ~= nil then return boxCache[boxId] end
+  local t = false
+  if load() then
+    local s = data.item and data.item[boxId]
+    if s then t = resolve(s) end
+  end
+  boxCache[boxId] = t
+  return t
+end
+
+-- chance in percent that opening the container item boxId gives itemId
+function DR.Container(itemId, boxId)
+  if type(itemId) ~= "number" or type(boxId) ~= "number" then return nil end
+  local t = boxTable(boxId)
+  local r = t and t[itemId]
+  return (r and r > 0) and r or nil
+end
+
+-- everything a container item gives at minPct or more: { [item] = pct }, nil when the data has no such container
+function DR.ContainerLoot(boxId, minPct)
+  local t = boxTable(boxId)
+  if not t then return nil end
+  local out = {}
+  for item, r in pairs(t) do if r >= (minPct or 0) then out[item] = r end end
+  return out
 end
 
 -- chance in percent that one kill of npcId drops itemId, or nil when the data doesn't say

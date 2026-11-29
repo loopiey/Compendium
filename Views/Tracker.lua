@@ -107,12 +107,23 @@ local function build()
   fold:SetPoint("RIGHT", -8, 0)
   local unfold = K.Glyph(head, "right", 10, C.muted)
   unfold:SetPoint("RIGHT", -8, 0)
+  -- Held by its top-left corner, so folding and new lines only move the bottom edge. (Dragging lets the game pick
+  -- the anchor, often the middle, and the title then moved when the height changed.)
+  local function pinTop()
+    local left, top = f:GetLeft(), f:GetTop()
+    if not left or not top then return false end
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    local s = settings()
+    s.left, s.top = left, top
+    s.point, s.rel, s.x, s.y = nil, nil, nil, nil
+    return true
+  end
+  f.PinTop = pinTop
   head:SetScript("OnDragStart", function() f:StartMoving() end)
   head:SetScript("OnDragStop", function()
     f:StopMovingOrSizing()
-    local s = settings()
-    local point, _, rel, x, y = f:GetPoint(1)
-    s.point, s.rel, s.x, s.y = point, rel, x, y
+    pinTop()
   end)
   head:SetScript("OnClick", function()
     local s = settings()
@@ -129,10 +140,12 @@ local function build()
   head:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
 
   local s = settings()
-  if s.point then
+  if s.left and s.top then
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", s.left, s.top)
+  elseif s.point then   -- saved before 0.7.0: moved to a top-left anchor once the game has placed it
     f:SetPoint(s.point, UIParent, s.rel or s.point, s.x or 0, s.y or 0)
   else
-    f:SetPoint("RIGHT", UIParent, "RIGHT", -60, 120)
+    f:SetPoint("TOPRIGHT", UIParent, "RIGHT", -60, 260)
   end
 
   local lines = {}
@@ -208,6 +221,8 @@ local function build()
       end
     end
     for i = n + 1, #lines do lines[i]:Hide() end
+    local st = settings()
+    if not st.left then pinTop() end   -- an old or default anchor: hold the top from now on
     self:SetHeight(24 + n * LINE_H + (n > 0 and 4 or 0))
     self:Show()
   end

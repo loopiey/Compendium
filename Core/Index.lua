@@ -148,7 +148,7 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Reverse index
 ---------------------------------------------------------------------------------------------------------------------
-I.reverse = nil     -- { npcDrops = {npc = {items}}, npcSells = {...}, objectHolds = {...}, questRewards = {...} }
+I.reverse = nil     -- { npcDrops = {npc = {items}}, npcSells, objectHolds, itemHolds (container = {items}), questRewards }
 I.reverseReady = false
 
 local function add(map, key, value)
@@ -156,9 +156,9 @@ local function add(map, key, value)
   if list then list[#list + 1] = value else map[key] = { value } end
 end
 
-local REV_FIELDS = { "npcDrops", "objectDrops", "vendors", "questRewards" }
+local REV_FIELDS = { "npcDrops", "objectDrops", "vendors", "questRewards", "itemDrops" }
 local function buildReverse()
-  local r = { npcDrops = {}, npcSells = {}, objectHolds = {}, questRewards = {} }
+  local r = { npcDrops = {}, npcSells = {}, objectHolds = {}, questRewards = {}, itemHolds = {} }
   local entity = D.Entity("item")
   local ids = entity.GetAllIds()
   for i = 1, #ids do
@@ -167,6 +167,7 @@ local function buildReverse()
     if v then
       if v[1] then for _, npc in ipairs(v[1]) do add(r.npcDrops, npc, id) end end
       if v[2] then for _, obj in ipairs(v[2]) do add(r.objectHolds, obj, id) end end
+      if v[5] then for _, box in ipairs(v[5]) do add(r.itemHolds, box, id) end end
       if v[3] then for _, npc in ipairs(v[3]) do add(r.npcSells, npc, id) end end
       if v[4] then for _, q in ipairs(v[4]) do add(r.questRewards, q, id) end end
     end

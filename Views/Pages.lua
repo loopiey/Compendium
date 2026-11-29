@@ -29,7 +29,8 @@ end
 P.Pct = pct
 
 -- where a drop chance comes from, for the row's tooltip
-local SOURCE_TIP = { Wowhead = "Source: Wowhead", CMaNGOS = "Source: CMaNGOS" }
+local SOURCE_TIP = { Wowhead = "Source: Wowhead", CMaNGOS = "Source: CMaNGOS", QuestieDB = "Source: QuestieDB",
+  mine = "Source: your openings" }
 local function withRate(e, rate, source)
   if e and rate then e.num = pct(rate); e.tip = SOURCE_TIP[source] end
   return e
@@ -316,6 +317,75 @@ function P.BiSLine(id)
   return "BiSFinder: " .. table.concat(bits, " · "), (rank == 1 or planned ~= nil)
 end
 
+-- "<Right Click to Open>" on the item's tooltip: a container, even when nothing knows what it holds
+local function isOpenable(id)
+  local TI = C_TooltipInfo
+  local mark = ITEM_OPENABLE
+  if not (TI and TI.GetItemByID and type(mark) == "string") then return false end
+  local ok, data = pcall(TI.GetItemByID, id)
+  if not ok or type(data) ~= "table" then return false end
+  for _, line in ipairs(data.lines or {}) do
+    local t = line.leftText
+    if type(t) == "string" and U.Readable(t) and t == mark then return true end
+  end
+  return false
+end
+
+-- What a container item holds: QuestieDB's list, CMaNGOS's chances, and what you got opening it. Best first.
+local function containsRows(rows, id, page)
+  local list, seen = {}, {}
+  local function add(it) if not seen[it] then seen[it] = true; list[#list + 1] = it end end
+  if I.reverseReady then
+    for _, it in ipairs(I.reverse.itemHolds[id] or {}) do add(it) end
+  else
+    page.pending = true
+  end
+  for it in pairs(ns.Drops.ContainerLoot(id, 0.5) or {}) do add(it) end
+  local mine = ns.Opened.Get(id)
+  for it in pairs(mine and mine.items or {}) do add(it) end
+  if #list == 0 then
+    if isOpenable(id) then
+      section(rows, "Contains")
+      note(rows, "Nothing knows what's inside yet. Open one and Compendium keeps what you got.")
+    end
+    return 0
+  end
+  local function score(it)
+    local r = D.ContainerDropRate(it, id)
+    if r then return r end
+    local e = mine and mine.items[it]
+    if e then return e.times / mine.n * 100 end
+    return -1
+  end
+  table.sort(list, function(a, b)
+    local ra, rb = score(a), score(b)
+    if ra ~= rb then return ra > rb end
+    return a < b
+  end)
+  local at = #rows + 1
+  section(rows, "Contains", nil, mine and ("you opened " .. mine.n) or "chance per opening")
+  local n = 0
+  for _, it in ipairs(list) do
+    local e = itemEntry(it, "Loot")
+    if e then
+      local r, src = D.ContainerDropRate(it, id)
+      local got = mine and mine.items[it]
+      if r then
+        withRate(e, r, src)
+      elseif got then
+        e.num = ("%d of %d"):format(got.times, mine.n)
+        e.tip = SOURCE_TIP.mine
+      else
+        e.tip = SOURCE_TIP.QuestieDB
+      end
+      rows[#rows + 1] = e
+      n = n + 1
+    end
+  end
+  if n == 0 then table.remove(rows, at) else rows[at].count = n end
+  return n
+end
+
 local function itemPage(id, state)
   state = state or { open = {} }
   local info = D.Item(id)
@@ -327,6 +397,7 @@ local function itemPage(id, state)
   local rows = page.rows
   local bis, best = P.BiSLine(id)
   if bis then note(rows, bis, best and "good" or nil) end
+  local holds = containsRows(rows, id, page)   -- a crate: what's inside comes first
   local gather = R.Gather(id)
   page.gather = gather
   local objects = info.objectDrops or {}
@@ -433,7 +504,9 @@ local function itemPage(id, state)
     found = found + n
   end
   found = found + addSection(rows, "Quest reward", info.questRewards, questEntry, "Reward")
-  found = found + addSection(rows, "Inside", info.itemDrops, P.ItemEntry, "Container")
+  found = found + holds + addSection(rows, "Inside", info.itemDrops, function(box)
+    return withRate(itemEntry(box, "Container"), D.ContainerDropRate(id, box))
+  end)
   if secondary then addCraft() end
   if type(info.startQuest) == "number" and info.startQuest > 0 then
     addSection(rows, "Starts a quest", { info.startQuest }, questEntry, "Starts")
@@ -776,6 +849,8 @@ local function settingsPage()
     .. "Any other amount: type it in the Planner's title bar (now " .. (R.Money(gph) or "?") .. ").")
 
   section(rows, "Map pins")
+  choice(rows, "Style", db.pinStyle or "dots",
+    { { "dots", "Dots" }, { "areas", "Areas" } }, function(v) db.pinStyle = v; ns.Map.Refresh() end)
   choice(rows, "Size", db.pinSize or "medium",
     { { "small", "Small" }, { "medium", "Medium" }, { "large", "Large" } }, function(v) db.pinSize = v; ns.Map.Refresh() end)
   choice(rows, "Opacity", db.pinOpacity or 80,
