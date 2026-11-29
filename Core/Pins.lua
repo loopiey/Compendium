@@ -37,21 +37,28 @@ PN.MAX_PER_MAP = 600        -- above this, every NPC and object is thinned to it
 -- Building
 ---------------------------------------------------------------------------------------------------------------------
 local function newSet(kind, id, title)
-  return { kind = kind, id = id, title = title, byMap = {}, entities = {}, count = 0 }
+  return { kind = kind, id = id, title = title, byMap = {}, entities = {}, count = 0, continents = {} }
 end
 
--- one entity (an NPC or object) of the set: its pins share this record (the tooltip lines)
-local function entity(set, kind, id, ptype, rank)
+-- one entity (an NPC or object) of the set: its pins share this record (the tooltip lines). rank orders the drawing
+-- (best on top); weight is what one spawn is worth when choosing which map to open: the chance (0-1) for a mob or
+-- chest that drops it, 1 for a sure source (a vendor, a quest giver, the NPC itself)
+local function entity(set, kind, id, ptype, rank, weight)
   local key = kind .. ":" .. id
   local e = set.entities[key]
   if not e then
-    e = { kind = kind, id = id, type = ptype, name = D.Name(kind, id) or ("#" .. id), lines = {}, rank = rank or 0 }
+    e = { kind = kind, id = id, type = ptype, name = D.Name(kind, id) or ("#" .. id), lines = {}, rank = rank or 0,
+      weight = weight or 1 }
     set.entities[key] = e
-  elseif (rank or 0) > e.rank then
-    e.rank = rank
+  else
+    if (rank or 0) > e.rank then e.rank = rank end
+    if (weight or 1) > e.weight then e.weight = weight or 1 end
   end
   return e
 end
+
+-- a drop chance (percent) as a weight; unknown chances count as rare
+local function chanceWeight(rate) return rate and math.max(rate / 100, 0.001) or 0.01 end
 
 local function addPin(set, e, uiMap, x, y, dungeon)
   local list = set.byMap[uiMap]
@@ -119,9 +126,57 @@ end
 
 PN.Thin = thin
 
--- best drop chance drawn last (on top); then count and list zones
+-- The continent a zone map lies on and the zone's rectangle on it, from the client (C_Map.GetMapRectOnMap), so the
+-- pins show on Kalimdor and the Eastern Kingdoms too. Cached per zone; false when there is none.
+local CONTINENT = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
+local rects = {}
+local function continentRect(m)
+  local r = rects[m]
+  if r ~= nil then return r or nil end
+  r = false
+  local getInfo = C_Map and C_Map.GetMapInfo
+  local info = getInfo and getInfo(m)
+  if info and info.mapType ~= CONTINENT and C_Map.GetMapRectOnMap then
+    local parent, hops = info.parentMapID, 0
+    while parent and parent > 0 and hops < 6 do
+      local p = getInfo(parent)
+      if not p then break end
+      if p.mapType == CONTINENT then
+        local x0, x1, y0, y1 = C_Map.GetMapRectOnMap(m, parent)
+        if x0 and x1 and y0 and y1 and x1 > x0 and y1 > y0 then r = { map = parent, x0 = x0, x1 = x1, y0 = y0, y1 = y1 } end
+        break
+      end
+      parent, hops = p.parentMapID, hops + 1
+    end
+  end
+  rects[m] = r
+  return r or nil
+end
+PN.ContinentRect = continentRect
+
+-- every zone's pins again on its continent
+local function addContinents(set)
+  local zoneMaps, isZone = {}, {}
+  for m in pairs(set.byMap) do zoneMaps[#zoneMaps + 1] = m; isZone[m] = true end
+  table.sort(zoneMaps)
+  for _, m in ipairs(zoneMaps) do
+    local r = continentRect(m)
+    if r then
+      if not isZone[r.map] then set.continents[r.map] = true end   -- a continent with pins of its own counts as a zone
+      local list = set.byMap[r.map]
+      if not list then list = {}; set.byMap[r.map] = list end
+      local w, h = r.x1 - r.x0, r.y1 - r.y0
+      for _, p in ipairs(set.byMap[m]) do
+        list[#list + 1] = { e = p.e, x = r.x0 + p.x * w, y = r.y0 + p.y * h, dungeon = p.dungeon, zone = m, zx = p.x, zy = p.y }
+        p.e.here[r.map] = (p.e.here[r.map] or 0) + 1
+      end
+    end
+  end
+end
+
+-- best drop chance drawn last (on top); then count the pins and their kinds (zone maps only: a continent repeats them)
 local function finish(set)
-  local zones = {}
+  addContinents(set)
   for m, list in pairs(set.byMap) do
     list = thin(list)
     set.byMap[m] = list
@@ -130,19 +185,47 @@ local function finish(set)
       if a.e.id ~= b.e.id then return a.e.id < b.e.id end
       return a.x < b.x
     end)
-    set.count = set.count + #list
-    zones[#zones + 1] = { uiMap = m, count = #list }
+    if not set.continents[m] then set.count = set.count + #list end
+  end
+  set.types = {}
+  for m, list in pairs(set.byMap) do
+    if not set.continents[m] then
+      for _, p in ipairs(list) do set.types[p.e.type] = (set.types[p.e.type] or 0) + 1 end
+    end
+  end
+  set.zones = PN.Zones(set)
+  return set
+end
+
+-- Zone maps with pins of the kinds shown (shown(type) -> bool; nil: all), best first: { uiMap, count, score }.
+-- score adds up what each spawn is worth (its drop chance, or 1 for a sure source), so the zone with the most
+-- chances to get it wins, not the one you stand in.
+function PN.Zones(set, shown)
+  local zones = {}
+  for m, list in pairs(set.byMap) do
+    if not set.continents[m] then
+      local count, score = 0, 0
+      for _, p in ipairs(list) do
+        if not shown or shown(p.e.type) then count, score = count + 1, score + (p.e.weight or 1) end
+      end
+      if count > 0 then zones[#zones + 1] = { uiMap = m, count = count, score = score } end
+    end
   end
   table.sort(zones, function(a, b)
+    if a.score ~= b.score then return a.score > b.score end
     if a.count ~= b.count then return a.count > b.count end
     return a.uiMap < b.uiMap
   end)
-  set.zones = zones
-  set.types = {}
-  for _, list in pairs(set.byMap) do
-    for _, p in ipairs(list) do set.types[p.e.type] = (set.types[p.e.type] or 0) + 1 end
+  return zones
+end
+
+-- how many pins of the kinds shown are on a map
+function PN.CountOn(set, m, shown)
+  local n = 0
+  for _, p in ipairs(set.byMap[m] or {}) do
+    if not shown or shown(p.e.type) then n = n + 1 end
   end
-  return set
+  return n
 end
 
 local function itemSet(id)
@@ -151,7 +234,7 @@ local function itemSet(id)
   local set = newSet("item", id, name)
   for _, npc in ipairs(info.npcDrops or {}) do
     local rate = D.DropRate(id, npc)
-    local e = entity(set, "npc", npc, "drop", rate or 0)
+    local e = entity(set, "npc", npc, "drop", rate or 0, chanceWeight(rate))
     e.lines[#e.lines + 1] = "Drops " .. name .. (rate and (" · " .. pct(rate)) or "")
     addSpawns(set, e)
   end
@@ -165,7 +248,7 @@ local function itemSet(id)
   local otype = (gather == "herb" and "herb") or (gather == "ore" and "ore") or "object"
   for _, obj in ipairs(info.objectDrops or {}) do
     local rate = D.ObjectDropRate(id, obj)
-    local e = entity(set, "object", obj, otype, rate or 50)
+    local e = entity(set, "object", obj, otype, rate or 50, rate and chanceWeight(rate) or 1)
     e.lines[#e.lines + 1] = (otype == "object" and "Holds " or "Gives ") .. name .. (rate and (" · " .. pct(rate)) or "")
     addSpawns(set, e)
   end
@@ -230,7 +313,7 @@ local function questSet(id)
     local iname = D.Name("item", o[1]) or "the item"
     for _, npc in ipairs(item.npcDrops or {}) do
       local rate = D.DropRate(o[1], npc)
-      local e = entity(set, "npc", npc, "drop", rate or 0)
+      local e = entity(set, "npc", npc, "drop", rate or 0, chanceWeight(rate))
       e.lines[#e.lines + 1] = "Drops " .. iname .. (rate and (" · " .. pct(rate)) or "")
       addSpawns(set, e)
     end

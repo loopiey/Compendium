@@ -39,6 +39,14 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Entry rows
 ---------------------------------------------------------------------------------------------------------------------
+-- what an NPC's icon shows (Kit.ShapeFor): vendor, friendly, boss or elite (Data.NpcClass), rare
+function P.NpcShape(id, npc)
+  npc = npc or D.Npc(id)
+  if not npc then return nil end
+  return { vendor = D.IsVendor(npc.flags), friendly = npc.friendly ~= nil, class = D.NpcClass(id),
+    rare = npc.rank == 2 or npc.rank == 4 }
+end
+
 local function npcEntry(id, tag, num)
   local npc = D.Npc(id)
   if not npc or not npc.name then return nil end
@@ -50,7 +58,7 @@ local function npcEntry(id, tag, num)
   return {
     type = "entry", kind = "npc", id = id, name = npc.name, detail = table.concat(bits, " · "),
     tag = tag or D.FactionText(npc.friendly), num = num,
-    shapeData = { vendor = D.IsVendor(npc.flags), friendly = npc.friendly ~= nil },
+    shapeData = P.NpcShape(id, npc),
   }
 end
 
@@ -85,7 +93,7 @@ local function dropEntry(id, num)
   return {
     type = "entry", kind = "npc", id = id, name = npc.name, detail = table.concat(bits, " · "),
     tag = tag, tagGold = tag == "Boss", num = num,
-    shapeData = { vendor = D.IsVendor(npc.flags), friendly = npc.friendly ~= nil },
+    shapeData = P.NpcShape(id, npc),
   }
 end
 
@@ -420,8 +428,7 @@ local function itemPage(id, state)
   local bis, best = P.BiSLine(id)
   if bis then note(rows, bis, best and "good" or nil) end
   local holds = containsRows(rows, id, page)   -- a crate: what's inside comes first
-  local ah = P.PriceLine(id)
-  if ah then note(rows, ah) end
+  -- AH prices: the chart above the list (Views/PricePanel.lua)
   local gather = R.Gather(id)
   page.gather = gather
   local objects = info.objectDrops or {}
@@ -585,7 +592,7 @@ local function npcPage(id)
   local npc = D.Npc(id)
   if not npc then return nil end
   local page = { kind = "npc", id = id, title = npc.name or ("NPC #" .. id), titleHex = "e6e8ec", rows = {} }
-  page.shape = { kind = "npc", data = { vendor = D.IsVendor(npc.flags), friendly = npc.friendly ~= nil } }
+  page.shape = { kind = "npc", data = P.NpcShape(id, npc) }
   local _, zone = D.MainZone("npc", id)
   local bits = {}
   if npc.subName and npc.subName ~= "" then bits[#bits + 1] = "<" .. npc.subName .. ">" end
@@ -833,6 +840,155 @@ local function bankPage(_, state)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
+-- AH prices: every item TOF has prices for (Core/Prices.lua), against its 7-day average
+---------------------------------------------------------------------------------------------------------------------
+-- money in the narrow NOW column: whole gold from 100g up
+function P.ShortMoney(c)
+  if not c then return nil end
+  if c >= 1000000 then return ("%dg"):format(math.floor(c / 10000 + 0.5)) end
+  return R.Money(c)
+end
+
+-- now against the 7-day average, in percent (nil without an average)
+function P.Change(sum)
+  if not (sum and sum.now and sum.avg7 and sum.avg7 > 0) then return nil end
+  return math.floor((sum.now - sum.avg7) / sum.avg7 * 100 + 0.5)
+end
+
+-- "-18%" green (cheaper than usual), "+12%" red (dearer), "0%" plain
+function P.ChangeText(change)
+  if not change then return U.Color(ns.Theme.C.dim.hex, "new") end
+  local s = ("%+d%%"):format(change)
+  if change <= -1 then return U.Color(ns.Theme.C.green.hex, s) end
+  if change >= 1 then return U.Color(ns.Theme.C.red.hex, s) end
+  return s
+end
+
+function P.PriceSort()
+  ns.db.priceSort = ns.db.priceSort or { key = "change" }
+  return ns.db.priceSort
+end
+
+-- click a column: the same one again flips the order; a new one starts low to high (names A to Z)
+function P.SetPriceSort(key)
+  local s = P.PriceSort()
+  if s.key == key then s.desc = not s.desc else s.key, s.desc = key, false end
+end
+
+local PRICE_FILTERS = {
+  { "all", "All" }, { "planner", "Planner" }, { "yours", "You have" },
+  { "below", "Below average" }, { "above", "Above average" },
+}
+local BELOW, ABOVE = -10, 10     -- percent from the 7-day average that counts as below or above it
+
+-- items in the Planner: the goals and every reagent on its shopping list
+local function plannerItems()
+  local set = {}
+  for _, g in ipairs(ns.Goals.List()) do if g.kind == "item" then set[g.id] = true end end
+  local ok, plan = pcall(ns.Planner.Build)
+  if ok and plan then for _, r in ipairs(plan.rows or {}) do set[r.item] = true end end
+  return set
+end
+
+-- items any character has in bags, bank or mail
+local function ownedItems()
+  local set = {}
+  for _, rec in pairs(ns.db and ns.db.inventory or {}) do
+    for _, place in ipairs(ns.Inventory.PLACES) do
+      for id in pairs(rec[place] or {}) do set[id] = true end
+    end
+  end
+  return set
+end
+
+local priceNames = {}   -- item names, looked up once per session
+local function priceName(id)
+  local n = priceNames[id]
+  if n == nil then
+    n = R.ItemName(id) or clientName(id) or false
+    priceNames[id] = n
+  end
+  return n or nil
+end
+
+local function pricesPage(_, state)
+  local PH = ns.Prices
+  local page = { kind = "prices", id = 0, title = "AH prices", titleHex = "e6e8ec", rows = {}, noShare = true,
+    iconTexture = "Interface\\Icons\\INV_Misc_Coin_01" }
+  local rows = page.rows
+  page.subtitle = "every Auctionator scan · kept " .. PH.Keep() .. " days · click an item for its chart"
+  if not Auctionator then
+    note(rows, "Needs Auctionator: TOF keeps the prices its scans find.", "warn")
+    return page
+  end
+  local all, fresh = PH.Summaries()
+  if not fresh then PH.LoadSummaries(function() ns.Fire("PRICES_READY") end) end
+  if not all then
+    note(rows, "Reading the price history…")
+    return page
+  end
+
+  local planner, owned = plannerItems(), ownedItems()
+  local list, latest = {}, nil
+  local counts = { all = 0, planner = 0, yours = 0, below = 0, above = 0 }
+  local filter = state.priceFilter or "all"
+  for id, sum in pairs(all) do
+    if sum.now then
+      local change = P.Change(sum)
+      local tags = { all = true, planner = planner[id], yours = owned[id],
+        below = change ~= nil and change <= BELOW, above = change ~= nil and change >= ABOVE }
+      for k, on in pairs(tags) do if on then counts[k] = counts[k] + 1 end end
+      if tags[filter] then
+        local name = priceName(id)
+        list[#list + 1] = { id = id, sum = sum, change = change, name = name or ("Item #" .. id), named = name ~= nil }
+      end
+      if sum.at and (not latest or sum.at > latest) then latest = sum.at end
+    end
+  end
+
+  note(rows, ("%d items · last scan %s · Below and Above: %d%% or more from the 7-day average.")
+    :format(counts.all, latest and ns.Inventory.Ago(latest) or "never", ABOVE))
+  local options = {}
+  for _, f in ipairs(PRICE_FILTERS) do options[#options + 1] = { key = f[1], label = f[2], count = counts[f[1]] } end
+  rows[#rows + 1] = { type = "filter", key = "prices", value = filter, options = options,
+    onPick = function(k) state.priceFilter = k end }
+  rows[#rows + 1] = { type = "sorthead", sort = P.PriceSort(), onSort = P.SetPriceSort,
+    labels = { name = "ITEM", detail = "NOW AGAINST ITS 7-DAY AVERAGE", num = "NOW" },
+    keys = { name = "name", detail = "change", num = "now" } }
+
+  local s = P.PriceSort()
+  local function value(e)
+    if s.key == "now" then return e.sum.now end
+    if s.key == "change" then return e.change or (s.desc and -1e9 or 1e9) end   -- new items last
+    return e.name
+  end
+  table.sort(list, function(a, b)
+    local x, y = value(a), value(b)
+    if x ~= y then if s.desc then return x > y end return x < y end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.id < b.id
+  end)
+
+  if #list == 0 then note(rows, filter == "planner" and "Nothing in the Planner has an AH price yet." or "None.") end
+  local now = time()
+  for _, e in ipairs(list) do
+    local sum = e.sum
+    if not sum.text then   -- formatted once per read of the summaries
+      local bits = { P.ChangeText(e.change) }
+      if sum.avg7 then bits[#bits + 1] = "average " .. R.Money(sum.avg7) end
+      if sum.low30 and sum.high30 and sum.high30 > sum.low30 then
+        bits[#bits + 1] = "30 days " .. R.Money(sum.low30) .. " to " .. R.Money(sum.high30)
+      end
+      sum.text, sum.short = table.concat(bits, " · "), P.ShortMoney(sum.now)
+    end
+    local old = sum.at and (now - sum.at) > 2 * 86400
+    rows[#rows + 1] = { type = "entry", kind = "item", id = e.id, name = e.name, liveName = not e.named,
+      detail = sum.text, num = sum.short, tag = old and ns.Inventory.Ago(sum.at):gsub(" ago", "") or nil }
+  end
+  return page
+end
+
+---------------------------------------------------------------------------------------------------------------------
 -- Settings: one line of chips per setting. Everything here can also be done with a /db command.
 ---------------------------------------------------------------------------------------------------------------------
 local function choice(rows, label, value, options, onPick)
@@ -904,7 +1060,7 @@ local function settingsPage()
   return page
 end
 
-local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage, bank = bankPage,
+local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage, bank = bankPage, prices = pricesPage,
   settings = settingsPage }
 
 -- state: per page view state (craft tree open/closed, chosen recipe); kept by the view
@@ -929,7 +1085,7 @@ function P.ResultDetail(kind, id)
     bits[#bits + 1] = D.LevelText(npc.minLevel, npc.maxLevel, npc.rank)
     local _, zone = D.MainZone("npc", id)
     bits[#bits + 1] = zone
-    return table.concat(bits, " · "), { vendor = D.IsVendor(npc.flags), friendly = npc.friendly ~= nil }
+    return table.concat(bits, " · "), P.NpcShape(id, npc)
   elseif kind == "object" then
     local _, zone = D.MainZone("object", id)
     return zone and ("Object · " .. zone) or "Object"

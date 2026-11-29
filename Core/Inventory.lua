@@ -43,17 +43,20 @@ local function slotItem(bag, slot)
   end
 end
 
+-- also returns how many slots there were: 0 means the client hasn't loaded these containers (yet)
 local function readBags(bags)
-  local out = {}
+  local out, slots = {}, 0
   for _, bag in ipairs(bags) do
-    for slot = 1, numSlots(bag) do
+    local n = numSlots(bag)
+    slots = slots + n
+    for slot = 1, n do
       local id, count = slotItem(bag, slot)
       if type(id) == "number" and type(count) == "number" and U.Readable(id) and U.Readable(count) then
         out[id] = (out[id] or 0) + count
       end
     end
   end
-  return out
+  return out, slots
 end
 
 -- Container numbers come from the client (Enum.BagIndex) where it has them. Forever has a reagent bag at 5, so the
@@ -126,13 +129,18 @@ local function saveBags()
   me.bags, me.bagsTime = readBags(bagIDs()), time()
 end
 
+-- A bank whose slots read 0 isn't loaded yet (the bank frame opens before its contents arrive): keep the last copy
+-- rather than save it as empty. Its contents arriving fire the bag events that save it again.
 local function saveBank()
   if not me or not bankOpen then return end
-  me.bank, me.bankTime = readBags(bankIDs()), time()
+  local items, slots = readBags(bankIDs())
+  if slots == 0 then return end
+  me.bank, me.bankTime = items, time()
   me.bankFormat = BANK_FORMAT
   fire()
 end
 
+-- Only while the mailbox is open: once it closes the client may no longer list the mail.
 local function saveMail()
   if not me or not mailOpen then return end
   me.mail, me.mailExpires = readMail()
@@ -167,7 +175,7 @@ ns.Listen("LOADED", function()
   ns.On("PLAYERBANKSLOTS_CHANGED", saveBank)
   ns.On("MAIL_SHOW", function() mailOpen = true end)
   ns.On("MAIL_INBOX_UPDATE", function() mailOpen = true; saveMail() end)
-  ns.On("MAIL_CLOSED", function() saveMail(); mailOpen = false end)
+  ns.On("MAIL_CLOSED", function() mailOpen = false end)
 end)
 
 ---------------------------------------------------------------------------------------------------------------------

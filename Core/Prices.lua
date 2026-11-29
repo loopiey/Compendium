@@ -75,9 +75,9 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 local fold        -- defined below
 
-local function onSetPrice(_, dbKey, price, available)
-  if not PH.Recording() or type(dbKey) ~= "string" or not dbKey:find("^%d+$") then return end
-  if type(price) ~= "number" or price <= 0 then return end
+local stamp = 0          -- goes up with every price kept: the summaries cache knows it is stale
+
+local function record(dbKey, price, available)
   local p = store()
   local today = dayOf()
   if p.today.day ~= today then fold() end
@@ -91,12 +91,24 @@ local function onSetPrice(_, dbKey, price, available)
     if lt and now - tonumber(lt) <= SAME_SCAN / 60 then
       if math.floor(price) < tonumber(lp) then
         p.today.items[id] = cur:gsub("%d+,%d+,%d+;$", entry)
+        return id
       end
-      return
+      return nil
     end
     p.today.items[id] = cur .. entry
   else
     p.today.items[id] = entry
+  end
+  return id
+end
+
+local function onSetPrice(_, dbKey, price, available)
+  if not PH.Recording() or type(dbKey) ~= "string" or not dbKey:find("^%d+$") then return end
+  if type(price) ~= "number" or price <= 0 then return end
+  local id = record(dbKey, price, available)
+  if id then
+    stamp = stamp + 1
+    ns.Fire("PRICE_RECORDED", id)   -- an open page of this item draws its chart again
   end
 end
 
@@ -260,6 +272,60 @@ function PH.Summary(id)
   for _ in pairs(perDay) do days = days + 1 end
   return { now = now, at = at, avg7 = n > 0 and math.floor(sum / n) or nil, low30 = low, high30 = high,
     firstDay = first, days = days, scans = #h.samples }
+end
+
+-- One entry per day with a price, oldest first: { day, low, high, qty, scans }. Days from the last RAW_DAYS come
+-- from every scan (scans = how many); older ones were kept as one entry (scans = nil).
+function PH.Daily(id)
+  local h = PH.History(id)
+  if not h then return nil end
+  local by, list = {}, {}
+  for _, d in ipairs(h.days) do
+    local e = { d[1], d[2], d[3], d[4] }
+    by[d[1]] = e
+    list[#list + 1] = e
+  end
+  for _, smp in ipairs(h.samples) do
+    local d = dayOf(smp[1])
+    local e = by[d]
+    if not e then
+      e = { d, smp[2], smp[2], smp[3], 0 }
+      by[d] = e
+      list[#list + 1] = e
+    end
+    e[2], e[3] = math.min(e[2], smp[2]), math.max(e[3], smp[2])
+    e[4] = smp[3]                      -- how many were up at the day's last scan
+    e[5] = (e[5] or 0) + 1
+  end
+  table.sort(list, function(a, b) return a[1] < b[1] end)
+  return list
+end
+
+-- the time a day starts (for dates on the chart)
+function PH.DayTime(day) return EPOCH + day * 86400 end
+
+-- Every item's summary, for the Prices tab. Reading thousands of histories at once would hitch, so it is read in
+-- slices (ns.Async) the first time it is asked for, and again after new prices came in.
+-- Returns the summaries (nil before the first read) and whether they are up to date.
+local summaries, summaryStamp = nil, -1
+function PH.Summaries() return summaries, summaryStamp == stamp end
+
+function PH.LoadSummaries(onDone)
+  ns.Async.Start("prices-summaries", function()
+    local p = ns.db and ns.db.prices
+    local want = stamp
+    local ids, seen = {}, {}
+    for id in pairs(p and p.items or {}) do ids[#ids + 1] = id; seen[id] = true end
+    for id in pairs(p and p.today and p.today.items or {}) do
+      if not seen[id] then ids[#ids + 1] = id end
+    end
+    local out = {}
+    for i, id in ipairs(ids) do
+      out[id] = PH.Summary(id)
+      if i % 25 == 0 then ns.Async.Check() end
+    end
+    summaries, summaryStamp = out, want
+  end, onDone)
 end
 
 -- items, samples today, characters of storage (about the bytes it adds to the saved file)

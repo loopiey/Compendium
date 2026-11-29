@@ -41,6 +41,7 @@ UI\Kit.lua
 UI\Minimap.lua
 
 Views\Pages.lua
+Views\PricePanel.lua
 Views\Window.lua
 Views\Search.lua
 Views\Detail.lua

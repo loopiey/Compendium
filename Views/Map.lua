@@ -12,6 +12,7 @@ ns.Map = M
 local TEMPLATE = "TomeOfForeverMapPinTemplate"
 local TEX = ns.PATH .. "Media\\Pins\\"
 local PIN_SIZE = 18
+local DOT = 0.6          -- Media/Pins/circle: the dot with its outline fills this much of the texture; a halo the rest
 
 local set            -- what is shown: a ns.Pins set, or nil
 local provider       -- added to the world map the first time something is shown
@@ -26,8 +27,14 @@ local function mapName(uiMap)
   return info and info.name or ("Map " .. uiMap)
 end
 
-local function coordText(p)
-  return ("%.1f, %.1f"):format(p.x * 100, p.y * 100)
+-- a pin on a continent map stands for one in a zone: waypoints and chat use the zone
+local function where(p, uiMap)
+  if p.zone then return p.zone, p.zx, p.zy end
+  return uiMap, p.x, p.y
+end
+
+local function coordText(x, y)
+  return ("%.1f, %.1f"):format(x * 100, y * 100)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -61,8 +68,10 @@ function Pin:OnAcquired(p)
   local area = PN.Style() == "areas" and t.shape == "circle"
   local size = (area and PN.AREA_SIZE or t.size or PIN_SIZE) * PN.Scale()
   if not area and t.shape ~= "circle" then size = math.max(size, 12) end   -- a ! or ? stays readable
+  if not area and t.shape == "circle" then size = size / DOT end           -- room for the halo
   self:SetSize(size, size)
-  self.glow:SetSize(size * (area and 1.2 or 2.2), size * (area and 1.2 or 2.2))
+  local g = area and 1.2 or (t.shape == "circle" and 1.4 or 2.2)
+  self.glow:SetSize(size * g, size * g)
   self.restAlpha = PN.Alpha() * (area and 0.55 or 1)
   self:SetAlpha(self.restAlpha)
   self.tex:SetTexture(TEX .. (area and "area" or t.shape))
@@ -100,6 +109,7 @@ function Pin:OnMouseEnter()
   else
     local n = m and e.here and e.here[m] or 1
     bits[#bits + 1] = n == 1 and "1 spawn here" or (n .. " spawns here")
+    if p.zone then bits[#bits + 1] = mapName(p.zone) end
   end
   GameTooltip:AddLine(table.concat(bits, " · "), 0.55, 0.58, 0.63)
   for _, line in ipairs(e.lines) do GameTooltip:AddLine(line, 0.79, 0.81, 0.85, true) end
@@ -115,7 +125,8 @@ end
 
 -- where a pin is, said in chat: "Jadefire Satyr, Felwood 41.2, 23.4: [Felcloth] 20%"
 local function shareText(p, uiMap)
-  local s = p.e.name .. ", " .. mapName(uiMap) .. " " .. coordText(p)
+  local m, x, y = where(p, uiMap)
+  local s = p.e.name .. ", " .. mapName(m) .. " " .. coordText(x, y)
   if p.dungeon then s = s .. " (" .. p.dungeon .. " entrance)" end
   if set and set.kind == "item" then
     local link = U.ItemLink(set.id) or set.title
@@ -128,15 +139,16 @@ local function shareText(p, uiMap)
 end
 
 local function waypoint(p, uiMap)
-  local where = mapName(uiMap) .. " " .. coordText(p)
+  local m, x, y = where(p, uiMap)
+  local place = mapName(m) .. " " .. coordText(x, y)
   local can = C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
-  if can and C_Map.CanSetUserWaypointOnMap then can = C_Map.CanSetUserWaypointOnMap(uiMap) end
+  if can and C_Map.CanSetUserWaypointOnMap then can = C_Map.CanSetUserWaypointOnMap(m) end
   if can then
-    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(uiMap, p.x, p.y))
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(m, x, y))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-    ns.Print("waypoint: " .. p.e.name .. ", " .. where)
+    ns.Print("waypoint: " .. p.e.name .. ", " .. place)
   else
-    ns.Print(p.e.name .. ": " .. where .. " (this map takes no waypoints)")
+    ns.Print(p.e.name .. ": " .. place .. " (this map takes no waypoints)")
   end
 end
 
@@ -269,7 +281,7 @@ function M.UpdateLegend()
       T.SetBorder(r.boxEdge, on and C.accent or C.iconEdge)
       local c = C[t.color] or C.accent
       r.shape:SetTexture(TEX .. t.shape)
-      r.shape:SetSize(t.shape == "circle" and 10 or 14, t.shape == "circle" and 10 or 14)
+      r.shape:SetSize(t.shape == "circle" and 16 or 14, t.shape == "circle" and 16 or 14)
       r.shape:SetVertexColor(c[1], c[2], c[3])
       r.label:SetText(t.label)
       T.SetColor(r.label, on and C.num or C.dim)
@@ -283,23 +295,23 @@ function M.UpdateLegend()
   end
   for i = n + 1, #f.rows do f.rows[i]:Hide() end
 
-  -- this map has none: say where they are
+  -- none of the kinds ticked on this map: say where they are (best zone first)
   local m = WorldMapFrame:GetMapID()
-  local here = m and set.byMap[m]
   local z = 0
-  if not here then
+  if not m or PN.CountOn(set, m, typeShown) == 0 then
+    local zones = PN.Zones(set, typeShown)
     y = y - 6
     f.note:ClearAllPoints()
     f.note:SetPoint("TOPLEFT", 12, y)
-    f.note:SetText("None on this map. Open:")
+    f.note:SetText(#zones > 0 and "None on this map. Open:" or "Tick a kind above to see its pins.")
     f.note:Show()
     y = y - 18
-    for i = 1, math.min(#set.zones, 6) do
+    for i = 1, math.min(#zones, 6) do
       z = z + 1
       local b = zoneButton(f, z)
-      b.uiMap = set.zones[i].uiMap
+      b.uiMap = zones[i].uiMap
       b.label:SetText(mapName(b.uiMap))
-      b.count:SetText(set.zones[i].count)
+      b.count:SetText(zones[i].count)
       b:ClearAllPoints()
       b:SetPoint("TOPLEFT", 12, y)
       b:SetPoint("TOPRIGHT", -12, y)
@@ -347,11 +359,17 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 function M.IsShowing(kind, id) return set ~= nil and set.kind == kind and set.id == id end
 
--- which map to open: the one you stand on when it has pins, else the one with the most
+-- Which map to open: the zone where the kinds ticked add up to the best chance (drop chance per spawn, or 1 for a
+-- vendor or quest giver). The zone you stand in when it is at least half as good, so farming there keeps you there.
 local function bestMap()
+  local zones = PN.Zones(set, typeShown)
+  local best = zones[1]
+  if not best then return nil end
   local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-  if here and set.byMap[here] then return here end
-  return set.zones[1] and set.zones[1].uiMap
+  for _, z in ipairs(zones) do
+    if z.uiMap == here and z.score >= best.score * 0.5 then return here end
+  end
+  return best.uiMap
 end
 
 function M.Show(kind, id, quiet)

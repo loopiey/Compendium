@@ -458,6 +458,9 @@ end
 -- Icon box: item icon with quality edge, or a shape for NPCs, objects and quests (the same shapes as map pins).
 ---------------------------------------------------------------------------------------------------------------------
 local MASK_ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local ICONS = ns.PATH .. "Media\\Icons\\"
+local ICON_SHAPES = { dot = 0.46, skull = 0.74, bag = 0.74 }   -- size, part of the box
+local SILVER = { 0.8, 0.82, 0.87 }
 
 function K.IconBox(parent, size)
   local f = CreateFrame("Frame", nil, parent)
@@ -470,6 +473,9 @@ function K.IconBox(parent, size)
   f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   f.shape = f:CreateTexture(nil, "ARTWORK")
   f.shape:SetPoint("CENTER")
+  f.ring = f:CreateTexture(nil, "OVERLAY")     -- around a mob's dot: gold for elite, silver for rare
+  f.ring:SetPoint("CENTER")
+  f.ring:Hide()
   f.mask = f:CreateMaskTexture()
   f.mask:SetTexture(MASK_ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
   f.mask:SetAllPoints(f.shape)
@@ -478,8 +484,9 @@ function K.IconBox(parent, size)
   f.glyph:SetJustifyH("CENTER")
 
   local function reset()
-    f.icon:Hide(); f.shape:Hide(); f.glyph:Hide()
+    f.icon:Hide(); f.shape:Hide(); f.glyph:Hide(); f.ring:Hide()
     f.shape:SetRotation(0)
+    f.shape:SetVertexColor(1, 1, 1, 1)
     if f.masked then f.shape:RemoveMaskTexture(f.mask); f.masked = false end
     T.SetBorder(f.edges, C.iconEdge)
   end
@@ -501,13 +508,29 @@ function K.IconBox(parent, size)
     self.icon:Show()
   end
 
-  -- shape: "diamond", "circle", "square", "quest"
-  function f:SetShape(shape, c)
+  -- shape: "dot" (a mob; ring "elite" or "rare" around it), "skull" (a boss), "bag" (a vendor), "circle",
+  -- "square", "diamond", "quest"
+  function f:SetShape(shape, c, ring)
     reset()
     local s = self:GetWidth()
     if shape == "quest" then
       self.glyph:SetText("!")
       self.glyph:Show()
+      return
+    end
+    if ICON_SHAPES[shape] then
+      local k = ICON_SHAPES[shape]
+      self.shape:SetTexture(ICONS .. shape)
+      self.shape:SetVertexColor(c[1], c[2], c[3])
+      self.shape:SetSize(s * k, s * k)
+      self.shape:Show()
+      if ring then
+        local rc = ring == "elite" and C.accent or SILVER
+        self.ring:SetTexture(ICONS .. "ring")
+        self.ring:SetVertexColor(rc[1], rc[2], rc[3])
+        self.ring:SetSize(s * 0.88, s * 0.88)
+        self.ring:Show()
+      end
       return
     end
     self.shape:SetColorTexture(c[1], c[2], c[3])
@@ -527,11 +550,15 @@ function K.IconBox(parent, size)
 end
 
 -- The shape and color an entry uses everywhere (results, pages, later the map).
+-- An NPC (data from Pages.NpcShape): a bag for a vendor, a skull for a boss, else a dot, with a gold ring when elite
+-- or a silver one when rare. Red when hostile, green when friendly.
 function K.ShapeFor(kind, data)
   if kind == "npc" then
-    if data and data.vendor then return "circle", C.blue end
-    if data and data.friendly then return "diamond", C.green end
-    return "diamond", C.red
+    if data and data.vendor then return "bag", C.blue end
+    local c = (data and data.friendly) and C.green or C.red
+    if data and data.class == "boss" then return "skull", c end
+    local ring = data and ((data.rare and "rare") or (data.class == "elite" and "elite")) or nil
+    return "dot", c, ring
   elseif kind == "object" then
     return "square", C.teal
   elseif kind == "quest" then

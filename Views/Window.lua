@@ -30,6 +30,7 @@ local function build()
   win.tabs:Add("search", "Search")
   win.tabs:Add("planner", "Planner")
   win.tabs:Add("bank", "Bank")
+  win.tabs:Add("prices", "Prices")
   win.tabs:Add("settings", "Settings")
 
   win.search = ns.SearchView.Create(win.body)
@@ -43,9 +44,9 @@ local function build()
 
   -- tabs: Search (search + page) or Planner, built the first time it opens
   -- Bank: bags, bank and mail of every character, as last seen (a page of its own, built on first open)
-  local plannerView, bankView, settingsView
+  local plannerView, bankView, settingsView, pricesView
   win.tabs.onSelect = function(key)
-    local planner, bank, settings = key == "planner", key == "bank", key == "settings"
+    local planner, bank, settings, prices = key == "planner", key == "bank", key == "settings", key == "prices"
     if planner and not plannerView then
       plannerView = ns.PlannerView.Create(win.body, win)
       plannerView:SetAllPoints(win.body)
@@ -56,6 +57,11 @@ local function build()
       bankView = ns.DetailView.Create(win.body)
       bankView:SetAllPoints(win.body)
       win.bank = bankView
+    end
+    if prices and not pricesView then
+      pricesView = ns.DetailView.Create(win.body)
+      pricesView:SetAllPoints(win.body)
+      win.prices = pricesView
     end
     if settings and not settingsView then
       settingsView = ns.DetailView.Create(win.body)
@@ -76,6 +82,12 @@ local function build()
         if bankView:IsCurrent("bank", 0) then bankView:Reload() else bankView:ShowPage("bank", 0) end
       end
     end
+    if pricesView then
+      pricesView:SetShown(prices)
+      if prices then
+        if pricesView:IsCurrent("prices", 0) then pricesView:Reload() else pricesView:ShowPage("prices", 0) end
+      end
+    end
     if settingsView then
       settingsView:SetShown(settings)
       if settings then settingsView:ShowPage("settings", 0) end
@@ -84,7 +96,8 @@ local function build()
     if win:IsShown() then relayoutNextFrame() end   -- a view built just now (Bank, Planner) was laid out at 0 wide
   end
   local tab = ns.char.tab
-  win.tabs:Select((tab == "planner" or tab == "bank" or tab == "settings") and tab or "search")
+  local TABS = { planner = true, bank = true, prices = true, settings = true }
+  win.tabs:Select(TABS[tab] and tab or "search")
 
   win:SetScript("OnShow", function()
     ns.Index.Build()
@@ -141,6 +154,12 @@ function UI.ShowBank()
   if not ready() then return end
   win:Show()
   win.tabs:Select("bank")
+end
+
+function UI.ShowPrices()
+  if not ready() then return end
+  win:Show()
+  win.tabs:Select("prices")
 end
 
 function UI.ShowSettings()

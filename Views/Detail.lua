@@ -617,6 +617,12 @@ function V.Create(parent)
   totals:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT")
   totals:Hide()
 
+  -- an item with AH prices: the chart panel between the header and the list
+  local pricePanel = ns.PricePanel.Create(f)
+  pricePanel:SetPoint("TOPLEFT", head, "BOTTOMLEFT")
+  pricePanel:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT")
+  f.pricePanel = pricePanel
+
   local list = K.List(f, ROW_H, function(l) return makeRow(l, f) end, function(row, it) updateRow(row, it, f) end)
   list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
   list:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 2)
@@ -714,6 +720,8 @@ function V.Create(parent)
         rows = { { type = "note", text = "QuestieDB has nothing under this ID." } }, shape = { kind = kind } }
       if kind == "item" then page.shape = nil end
     end
+    local priced = pricePanel:SetItem(page.kind == "item" and page.id or nil)
+    list:SetPoint("TOPLEFT", priced and pricePanel or head, "BOTTOMLEFT", 0, priced and -2 or -6)
     render(keepOffset)
     ns.Fire("PAGE_CHANGED", kind, id)
 
@@ -808,6 +816,10 @@ function V.Create(parent)
   ns.Listen("INVENTORY_CHANGED", function() if page and (page.tree or page.kind == "bank") then f:Reload() end end)
   ns.Listen("OPENED_CHANGED", function(box) if page and page.kind == "item" and page.id == box then f:Reload() end end)
   ns.Listen("KNOWN_CHANGED", function() if page and page.recipe then f:Reload() end end)
+  ns.Listen("PRICES_READY", function() if page and page.kind == "prices" then f:Reload() end end)
+  ns.Listen("PRICE_RECORDED", function(id)
+    if page and page.kind == "item" and page.id == id and f:IsVisible() then pricePanel:Refresh() end
+  end)
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
   if api and api.RegisterForDBUpdate then
     pcall(api.RegisterForDBUpdate, ns.KEY, function() if page and page.tree then f:Reload() end end)

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Draw the map pin textures in Media/Pins (64x64 TGA, 32-bit).
+"""Draw TOF's own textures (64x64 TGA, 32-bit).
 
     python tools/gen_pins.py
 
-Pins are dots (circle.tga) and quest marks (quest.tga "!", questEnd.tga "?"): white with a dark outline, so the game
-tints the white with the pin's color (SetVertexColor) and the outline stays dark. area.tga is a soft patch for the
-"areas" style (many of them run together into a region), glow.tga the soft ring shown on hover.
+Media/Pins, the world map: circle.tga is a dot with a dark outline and a soft halo around it (the dot fills 60% of
+the texture); quest.tga "!" and questEnd.tga "?" quest marks; area.tga a soft patch for the "areas" style (many run
+together into a region); glow.tga the soft ring shown on hover.
+Media/Icons, the lists: dot.tga (a mob), ring.tga (around the dot: gold for elite, silver for rare), skull.tga (a
+boss), bag.tga (a vendor).
+All white with a dark outline: the game tints the white with SetVertexColor and the outline stays dark.
 Needs Pillow. Not shipped with the addon.
 """
 import math
@@ -49,13 +52,93 @@ def hexagon():
     return polygon_pin(pts)
 
 
+def shaded_disk(img, box):
+    """a white disk, a little darker at the bottom: tinted, it reads as round"""
+    x0, y0, x1, y1 = box
+    mask = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(mask).ellipse(box, fill=255)
+    grad = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(grad)
+    for y in range(int(y0), int(y1) + 1):
+        t = (y - y0) / max(1, (y1 - y0))
+        v = int(255 - 52 * t * t)
+        gd.line([(x0, y), (x1, y)], fill=(v, v, v, 255))
+    img.paste(grad, (0, 0), mask)
+
+
 def circle():
+    """map dot: soft halo, dark outline, shaded fill; the outlined dot is 60% of the texture"""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    halo = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(halo).ellipse([S * 0.13, S * 0.13, S * 0.87, S * 0.87], fill=115)
+    halo = halo.filter(ImageFilter.GaussianBlur(S * 0.06))
+    img.paste(Image.new("RGBA", (S, S), FILL), (0, 0), halo)
+    d = ImageDraw.Draw(img)
+    r = S * 0.30
+    d.ellipse([S / 2 - r, S / 2 - r, S / 2 + r, S / 2 + r], fill=EDGE)
+    r2 = S * 0.225
+    shaded_disk(img, [S / 2 - r2, S / 2 - r2, S / 2 + r2, S / 2 + r2])
+    return img
+
+
+def dot():
+    """list icon for a mob: outlined, shaded"""
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    p = S * 0.06
-    d.ellipse([p, p, S - p, S - p], fill=EDGE)
-    d.ellipse([p + LINE, p + LINE, S - p - LINE, S - p - LINE], fill=FILL)
+    r = S * 0.46
+    d.ellipse([S / 2 - r, S / 2 - r, S / 2 + r, S / 2 + r], fill=EDGE)
+    r2 = S * 0.34
+    shaded_disk(img, [S / 2 - r2, S / 2 - r2, S / 2 + r2, S / 2 + r2])
     return img
+
+
+def ring():
+    """around the dot: elite (tinted gold) or rare (silver)"""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = S / 2
+    for r, fill in ((0.49, EDGE), (0.455, FILL), (0.385, EDGE), (0.35, (0, 0, 0, 0))):
+        d.ellipse([c - S * r, c - S * r, c + S * r, c + S * r], fill=fill)
+    return img
+
+
+def outlined(mask, holes=None):
+    """white shape from mask, a dark outline around it, dark holes inside (eyes, a tie)"""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = LINE * 2 + 1
+    edge = mask.filter(ImageFilter.MaxFilter(k if k % 2 else k + 1))
+    img.paste(Image.new("RGBA", (S, S), EDGE), (0, 0), edge)
+    img.paste(Image.new("RGBA", (S, S), FILL), (0, 0), mask)
+    if holes is not None:
+        img.paste(Image.new("RGBA", (S, S), EDGE), (0, 0), holes)
+    return img
+
+
+def skull():
+    mask = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(mask)
+    d.ellipse([S * 0.17, S * 0.08, S * 0.83, S * 0.68], fill=255)            # cranium
+    d.rounded_rectangle([S * 0.31, S * 0.52, S * 0.69, S * 0.90], radius=S * 0.07, fill=255)   # jaw
+    holes = Image.new("L", (S, S), 0)
+    h = ImageDraw.Draw(holes)
+    h.ellipse([S * 0.27, S * 0.34, S * 0.46, S * 0.54], fill=255)            # eyes
+    h.ellipse([S * 0.54, S * 0.34, S * 0.73, S * 0.54], fill=255)
+    h.polygon([(S * 0.5, S * 0.56), (S * 0.45, S * 0.66), (S * 0.55, S * 0.66)], fill=255)   # nose
+    for x in (0.43, 0.5, 0.57):                                               # teeth
+        h.line([(S * x, S * 0.74), (S * x, S * 0.90)], fill=255, width=int(S * 0.035))
+    return outlined(mask, holes)
+
+
+def bag():
+    mask = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(mask)
+    d.ellipse([S * 0.17, S * 0.36, S * 0.83, S * 0.93], fill=255)            # the sack
+    d.polygon([(S * 0.38, S * 0.27), (S * 0.62, S * 0.27), (S * 0.58, S * 0.42), (S * 0.42, S * 0.42)], fill=255)  # neck
+    d.polygon([(S * 0.26, S * 0.08), (S * 0.42, S * 0.20), (S * 0.5, S * 0.12), (S * 0.58, S * 0.20),
+               (S * 0.74, S * 0.08), (S * 0.66, S * 0.29), (S * 0.34, S * 0.29)], fill=255)   # the gathered top
+    holes = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(holes).rounded_rectangle([S * 0.33, S * 0.27, S * 0.67, S * 0.34], radius=S * 0.02, fill=255)  # tie
+    return outlined(mask, holes)
 
 
 def square():
@@ -126,9 +209,12 @@ def glow():
     return img
 
 
-def save(img, name):
+def save(img, name, folder=OUT):
     img = img.resize((SIZE, SIZE), Image.LANCZOS)
-    img.save(os.path.join(OUT, name + ".tga"))
+    img.save(os.path.join(folder, name + ".tga"))
+
+
+ICONS = os.path.join(HERE, "..", "Media", "Icons")
 
 
 def main():
@@ -138,11 +224,17 @@ def main():
     save(bang(True), "questEnd")
     save(area(), "area")
     save(glow(), "glow")
+    os.makedirs(ICONS, exist_ok=True)
+    for name, fn in (("dot", dot), ("ring", ring), ("skull", skull), ("bag", bag)):
+        save(fn(), name, ICONS)
     # a preview sheet, tinted, for checking by eye (not shipped)
-    colors = {"circle": (226, 86, 74), "area": (226, 86, 74), "quest": (224, 180, 76), "questEnd": (224, 180, 76)}
+    colors = {"circle": (226, 86, 74), "area": (226, 86, 74), "quest": (224, 180, 76), "questEnd": (224, 180, 76),
+              "Icons/dot": (226, 86, 74), "Icons/ring": (224, 180, 76), "Icons/skull": (226, 86, 74),
+              "Icons/bag": (92, 150, 230)}
     sheet = Image.new("RGBA", (SIZE * len(colors) + 8 * (len(colors) + 1), SIZE + 16), (26, 33, 25, 255))
     for i, (name, c) in enumerate(colors.items()):
-        im = Image.open(os.path.join(OUT, name + ".tga")).convert("RGBA")
+        path = os.path.join(ICONS, name[6:] + ".tga") if name.startswith("Icons/") else os.path.join(OUT, name + ".tga")
+        im = Image.open(path).convert("RGBA")
         px = im.load()
         for y in range(SIZE):
             for x in range(SIZE):
