@@ -567,7 +567,7 @@ end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Window: dark panel with a title bar (title, tabs, hint, close), drag to move, grip to resize, Escape closes.
--- opts: { title, width, height, minWidth, minHeight, save = table to keep position/size in }
+-- opts: { title, icon (texture beside the title), width, height, minWidth, minHeight, save = table to keep position/size in }
 ---------------------------------------------------------------------------------------------------------------------
 function K.Window(globalName, opts)
   local f = CreateFrame("Frame", globalName, UIParent)
@@ -598,7 +598,15 @@ function K.Window(globalName, opts)
   f.head = head
 
   f.title = T.Text(head, "semibold", 15, C.text)
-  f.title:SetPoint("LEFT", 14, 0)
+  if opts.icon then
+    f.icon = head:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(22, 22)
+    f.icon:SetPoint("LEFT", 12, 0)
+    f.icon:SetTexture(opts.icon)
+    f.title:SetPoint("LEFT", 42, 0)
+  else
+    f.title:SetPoint("LEFT", 14, 0)
+  end
   f.title:SetText(opts.title or "")
 
   f.tabs = K.Tabs(head)

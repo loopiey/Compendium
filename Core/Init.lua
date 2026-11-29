@@ -100,6 +100,7 @@ local function help()
   ns.Print("/db plan  opens the Planner: everything you plan as one shopping list (add items with Add to Planner).")
   ns.Print("/db plan show|hide  the Planner tracker on your screen.  /db plan clear  empties the Planner.")
   ns.Print("/db bank  your bags, bank and mail, on every character, as you last saw them.")
+  ns.Print("/db prices  how much AH price history TOF has recorded.")
   ns.Print("/db settings  the Settings tab (keys: Options, Keybindings, AddOns, Tome of Forever).")
   ns.Print("/db map clear  take TOF's pins off the world map (\"Show on map\" on a page puts them there).")
   ns.Print("/db minimap on|off  the minimap button (now: " .. ((ns.db.minimap and ns.db.minimap.hide) and "off" or "on") .. ").")
@@ -152,6 +153,10 @@ local function slash(msg)
     end
   elseif cmd == "settings" or cmd == "options" or cmd == "config" then
     ns.UI.ShowSettings()
+  elseif cmd == "prices" then
+    local st = ns.Prices.Status()
+    ns.Print(("AH prices: %d items recorded, %d seen today, about %.1f MB saved%s."):format(st.items, st.today,
+      st.bytes / 1048576, st.hooked and "" or " (Auctionator not found)"))
   elseif cmd == "map" then
     local v = (rest or ""):lower()
     if v == "clear" or v == "off" or v == "hide" then

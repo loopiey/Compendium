@@ -1,5 +1,6 @@
 -- What you got from the containers you opened (crates, clams, lockboxes), kept for the account. No database knows
--- what most of Forever's own crates hold; this fills that in from your own openings.
+-- what most of Forever's own crates hold; this fills that in from your own openings, and from your guild's: each
+-- opening is sent to the guild as one addon message, and every guildmate's TOF adds it up (kept apart from yours).
 -- Which container: the one you used from your bags just before the loot window opened, else the one the game
 -- holds locked in your bags while its loot window is open. Events only.
 local _, ns = ...
@@ -23,6 +24,63 @@ local function readable(...)
     if v ~= nil and not U.Readable(v) then return false end
   end
   return true
+end
+
+local function guildStore()
+  ns.db.guildOpened = ns.db.guildOpened or {}
+  return ns.db.guildOpened
+end
+
+function OP.Sharing() return not (ns.db and ns.db.shareOff) end
+
+local function add(rec, got)
+  rec.n = rec.n + 1
+  rec.last = time()
+  for id, qty in pairs(got) do
+    local e = rec.items[id] or { times = 0, qty = 0 }
+    rec.items[id] = e
+    e.times, e.qty = e.times + 1, e.qty + qty
+  end
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Guild sharing: "O1|box|id:qty,id:qty" on the TOF addon prefix
+---------------------------------------------------------------------------------------------------------------------
+local PREFIX = "TOF"
+local MAX_MSG = 250
+
+local function send(box, got)
+  if not OP.Sharing() or not (IsInGuild and IsInGuild()) then return end
+  local CI = C_ChatInfo
+  if not (CI and CI.SendAddonMessage) then return end
+  local msg = "O1|" .. box .. "|"
+  local first = true
+  for id, qty in pairs(got) do
+    local part = (first and "" or ",") .. id .. ":" .. qty
+    if #msg + #part > MAX_MSG then break end
+    msg, first = msg .. part, false
+  end
+  pcall(CI.SendAddonMessage, PREFIX, msg, "GUILD")
+end
+
+local function receive(prefix, text, channel, sender)
+  if prefix ~= PREFIX or channel ~= "GUILD" or not OP.Sharing() then return end
+  if not readable(text, sender) or type(text) ~= "string" then return end
+  local me = UnitName("player")
+  if type(sender) == "string" and (Ambiguate and Ambiguate(sender, "none") or sender) == me then return end
+  local box, list = text:match("^O1|(%d+)|([%d:,]+)$")
+  box = tonumber(box)
+  if not box then return end
+  local got = {}
+  for id, qty in list:gmatch("(%d+):(%d+)") do
+    id, qty = tonumber(id), tonumber(qty)
+    if id and qty and qty > 0 and qty < 10000 then got[id] = qty end
+  end
+  if not next(got) then return end
+  local g = guildStore()
+  g[box] = g[box] or { n = 0, items = {} }
+  add(g[box], got)
+  ns.Fire("OPENED_CHANGED", box)
 end
 
 local function slotInfo(bag, slot)
@@ -83,13 +141,8 @@ local function record()
   lastUse = nil
   local rec = store()[box] or { n = 0, items = {} }
   store()[box] = rec
-  rec.n = rec.n + 1
-  rec.last = time()
-  for id, qty in pairs(got) do
-    local e = rec.items[id] or { times = 0, qty = 0 }
-    rec.items[id] = e
-    e.times, e.qty = e.times + 1, e.qty + qty
-  end
+  add(rec, got)
+  send(box, got)
   ns.Fire("OPENED_CHANGED", box)
 end
 
@@ -104,7 +157,26 @@ ns.Listen("LOADED", function()
   ns.On("LOOT_READY", record)
   ns.On("LOOT_OPENED", record)
   ns.On("LOOT_CLOSED", function() recorded = false end)
+  if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(PREFIX) end
+  ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender) receive(prefix, text, channel, sender) end)
 end)
 
 -- { n = times opened, items = { [itemID] = { times, qty } }, last } or nil
 function OP.Get(box) return ns.db and ns.db.opened and ns.db.opened[box] end
+function OP.GetGuild(box) return ns.db and ns.db.guildOpened and ns.db.guildOpened[box] end
+
+-- yours and the guild's together: { n, items = { [id] = { times, qty } }, mine = n, guild = n } or nil
+function OP.GetAll(box)
+  local a, b = OP.Get(box), OP.GetGuild(box)
+  if not a and not b then return nil end
+  local out = { n = 0, items = {}, mine = a and a.n or 0, guild = b and b.n or 0 }
+  for _, rec in ipairs({ a or { n = 0, items = {} }, b or { n = 0, items = {} } }) do
+    out.n = out.n + rec.n
+    for id, e in pairs(rec.items) do
+      local o = out.items[id] or { times = 0, qty = 0 }
+      out.items[id] = o
+      o.times, o.qty = o.times + e.times, o.qty + e.qty
+    end
+  end
+  return out
+end

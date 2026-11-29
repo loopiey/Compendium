@@ -1,6 +1,6 @@
 # Tome of Forever (TOF)
 
-*Formerly Compendium. Updating from it: delete the old `Compendium` and `Compendium_Drops` folders, and run `python tools/migrate_from_compendium.py` with the game closed to keep your Planner, bank and settings.*
+*Formerly Compendium. Updating from it: delete the old `Compendium` and `Compendium_Drops` folders, and before you log in with Tome of Forever the first time, run `python tools/migrate_from_compendium.py` with the game closed to keep your Planner, bank and settings.*
 
 An in-game database for **WoW Forever**. Look up any item, NPC, object or quest without alt-tabbing to a website: where it drops, who sells it, what it is crafted from, and how much of it you already have. When someone asks in chat, answer them with real item links in two clicks.
 
@@ -18,7 +18,7 @@ Open it with `/db` or the minimap button.
 - sold by, with the price and the faction that can shop there
 - quest reward
 - found in a chest or container, with the chance per opening
-- for a container (a crate, clam or lockbox): what's inside. From QuestieDB, from the CMaNGOS database for the classic ones, and from your own openings: Tome of Forever remembers what you got each time you open one (for the account), which fills in Forever's own crates that no database knows.
+- for a container (a crate, clam or lockbox): what's inside. From QuestieDB, from the CMaNGOS database for the classic ones, and from openings: TOF remembers what you got each time you open one (for the account) and shares it with your guild, whose TOF adds it up (kept apart from yours, shown as "x of n" openings). That fills in Forever's own crates that no database knows.
 
 NPC pages show where the NPC stands, what it drops (with chances) or sells, and its quests. Quest pages show where the quest starts and ends, its objectives, its rewards and the quest chain. Click any row to keep going; Back takes you back. Click a list's heading (*Sold by*, *Reagent for*...) to fold it; it stays folded on every page until you click it again.
 
@@ -50,6 +50,8 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 
 **With BiSFinder.** Item pages show where BiSFinder ranks the item for your talent tree and whether it is in your plan. In BiSFinder, right-click an item to open it here, shift-right-click to add it to the Planner.
 
+**AH price history.** With Auctionator, TOF records every price each time you scan (a full scan or a search): several scans a day show the day's ups and downs, and older days are kept as a daily low and high for 90 days (30 or 180 in Settings). On first use it takes the days Auctionator already has. Item pages show the price now, the 7-day average and the 30-day range. `/db prices` says how much is recorded.
+
 **Answer in chat.** *Share in chat* writes a ready answer with real item links into your chat box: Whisper, Party, Raid, Guild, Say, or the chat box you have open. You press Enter. A recipe fits in one line when it can; a long one takes a few, and the next line opens after you send one. Addons can't send chat lines on Forever, so the last step is always yours.
 
 **From chat to TOF.**
@@ -66,6 +68,7 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 | `/db plan` | open the Planner |
 | `/db bank` | your bags, bank and mail on every character |
 | `/db map clear` | take TOF's pins off the world map |
+| `/db prices` | how much AH price history is recorded |
 | `/db settings` | the Settings tab |
 | `/db plan show` / `hide` | show or hide the Planner tracker on your screen |
 | `/db plan clear` | remove everything from the Planner |

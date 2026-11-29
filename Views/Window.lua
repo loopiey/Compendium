@@ -24,7 +24,7 @@ end
 local function build()
   ns.db.window = ns.db.window or {}
   win = K.Window(ns.KEY .. "MainWindow", {
-    title = ns.NAME, width = 1040, height = 660, minWidth = 820, minHeight = 480, save = ns.db.window,
+    title = ns.NAME, icon = ns.PATH .. "Media\\Icon", width = 1040, height = 660, minWidth = 820, minHeight = 480, save = ns.db.window,
   })
   win.hint:SetText("/db")
 

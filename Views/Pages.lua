@@ -30,7 +30,7 @@ P.Pct = pct
 
 -- where a drop chance comes from, for the row's tooltip
 local SOURCE_TIP = { Wowhead = "Source: Wowhead", CMaNGOS = "Source: CMaNGOS", QuestieDB = "Source: QuestieDB",
-  mine = "Source: your openings" }
+  mine = "Source: your openings", guild = "Source: guild openings", both = "Source: your and guild openings" }
 local function withRate(e, rate, source)
   if e and rate then e.num = pct(rate); e.tip = SOURCE_TIP[source] end
   return e
@@ -331,6 +331,22 @@ local function isOpenable(id)
   return false
 end
 
+-- The AH line from TOF's own price history: "AH 12g now · 7-day average 10g (+20%) · 30 days 8g to 15g · 41 days"
+function P.PriceLine(id)
+  local sum = ns.Prices and ns.Prices.Summary(id)
+  if not sum or not sum.now then return nil end
+  local bits = { "AH " .. (R.Money(sum.now) or "?") .. " now" }
+  if sum.avg7 and sum.avg7 > 0 then
+    local change = math.floor((sum.now - sum.avg7) / sum.avg7 * 100 + 0.5)
+    bits[#bits + 1] = "7-day average " .. R.Money(sum.avg7) .. (change ~= 0 and (" (%+d%%)"):format(change) or "")
+  end
+  if sum.low30 and sum.high30 and sum.high30 > sum.low30 then
+    bits[#bits + 1] = "30 days " .. R.Money(sum.low30) .. " to " .. R.Money(sum.high30)
+  end
+  bits[#bits + 1] = sum.days == 1 and "1 day" or (sum.days .. " days")
+  return table.concat(bits, " · ")
+end
+
 -- What a container item holds: QuestieDB's list, CMaNGOS's chances, and what you got opening it. Best first.
 local function containsRows(rows, id, page)
   local list, seen = {}, {}
@@ -341,7 +357,8 @@ local function containsRows(rows, id, page)
     page.pending = true
   end
   for it in pairs(ns.Drops.ContainerLoot(id, 0.5) or {}) do add(it) end
-  local mine = ns.Opened.Get(id)
+  local mine = ns.Opened.GetAll(id)     -- yours and your guild's openings together
+  local own, guild = ns.Opened.Get(id), ns.Opened.GetGuild(id)
   for it in pairs(mine and mine.items or {}) do add(it) end
   if #list == 0 then
     if isOpenable(id) then
@@ -363,7 +380,11 @@ local function containsRows(rows, id, page)
     return a < b
   end)
   local at = #rows + 1
-  section(rows, "Contains", nil, mine and ("you opened " .. mine.n) or "chance per opening")
+  local hint = "chance per opening"
+  if mine then
+    hint = mine.guild > 0 and ("you opened %d · guild %d"):format(mine.mine, mine.guild) or ("you opened " .. mine.mine)
+  end
+  section(rows, "Contains", nil, hint)
   local n = 0
   for _, it in ipairs(list) do
     local e = itemEntry(it, "Loot")
@@ -374,7 +395,8 @@ local function containsRows(rows, id, page)
         withRate(e, r, src)
       elseif got then
         e.num = ("%d of %d"):format(got.times, mine.n)
-        e.tip = SOURCE_TIP.mine
+        local a, b = own and own.items[it], guild and guild.items[it]
+        e.tip = (a and b and SOURCE_TIP.both) or (b and SOURCE_TIP.guild) or SOURCE_TIP.mine
       else
         e.tip = SOURCE_TIP.QuestieDB
       end
@@ -398,6 +420,8 @@ local function itemPage(id, state)
   local bis, best = P.BiSLine(id)
   if bis then note(rows, bis, best and "good" or nil) end
   local holds = containsRows(rows, id, page)   -- a crate: what's inside comes first
+  local ah = P.PriceLine(id)
+  if ah then note(rows, ah) end
   local gather = R.Gather(id)
   page.gather = gather
   local objects = info.objectDrops or {}
@@ -855,6 +879,19 @@ local function settingsPage()
     { { "small", "Small" }, { "medium", "Medium" }, { "large", "Large" } }, function(v) db.pinSize = v; ns.Map.Refresh() end)
   choice(rows, "Opacity", db.pinOpacity or 80,
     { { 60, "60%" }, { 80, "80%" }, { 100, "100%" } }, function(v) db.pinOpacity = v; ns.Map.Refresh() end)
+
+  section(rows, "Guild")
+  choice(rows, "Share crate openings", ns.Opened.Sharing() and "on" or "off",
+    { { "on", "With my guild" }, { "off", "Off" } }, function(v) db.shareOff = (v == "off") or nil end)
+
+  section(rows, "AH prices")
+  choice(rows, "Record from Auctionator", ns.Prices.Recording() and "on" or "off",
+    { { "on", "Every scan" }, { "off", "Off" } }, function(v) db.pricesOff = (v == "off") or nil end)
+  choice(rows, "Keep", ns.Prices.Keep(),
+    { { 30, "30 days" }, { 90, "90 days" }, { 180, "180 days" } }, function(v) db.priceKeep = v end)
+  local st = ns.Prices.Status()
+  note(rows, (Auctionator and ("%d items recorded, %d seen today, about %.1f MB saved."):format(st.items, st.today, st.bytes / 1048576))
+    or "Needs Auctionator.")
 
   section(rows, "Drop chances")
   note(rows, ns.Drops.Available() and "Wowhead's where QuestieDB has them (quest items), else the CMaNGOS database."

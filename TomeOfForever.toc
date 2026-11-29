@@ -28,6 +28,7 @@ Data\Recipes.lua
 Core\Recipes.lua
 Core\Inventory.lua
 Core\Opened.lua
+Core\Prices.lua
 Core\Share.lua
 Core\ChatHooks.lua
 Core\Goals.lua
