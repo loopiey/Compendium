@@ -227,6 +227,15 @@ function R.VendorPrice(itemID)
   return load().vendorBuy[itemID]
 end
 
+-- what a vendor asks, as the vendor shows it: price, count (count > 1 for things sold several at a time, arrows)
+function R.VendorOffer(itemID)
+  local st = load().vendorStack and load().vendorStack[itemID]
+  if st then return st[1], st[2] end
+  local p = R.VendorPrice(itemID)
+  if p and p > 0 then return p, 1 end
+  return nil
+end
+
 -- the cheaper of vendor and AH, and where: price, "vendor"|"ah"
 function R.BuyPrice(itemID)
   local v, a = R.VendorPrice(itemID), R.AuctionPrice(itemID)

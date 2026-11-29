@@ -249,8 +249,9 @@ local function updateRow(row, it, view)
   if r.skill then text = text .. U.Color(C.dim.hex, "  (" .. r.skill .. ")") end
   row.cols.name:SetText(text)
   row.cols.need:SetText(r.need)
-  row.cols.have:SetText(r.have)
-  T.SetColor(row.cols.have, (r.have >= r.need and C.green) or (r.have == 0 and C.dim) or C.num)
+  local have = math.max(R.Have(r.item), r.have)   -- all you have, past what the list needs too
+  row.cols.have:SetText(have)
+  T.SetColor(row.cols.have, (have >= r.need and C.green) or (have == 0 and C.dim) or C.num)
   row.cols.cost:SetText(r.cost and r.lack > 0 and R.Money(r.cost) or (r.lack > 0 and U.Color(C.dim.hex, "?") or ""))
   row.tag:Set(it.verdict, false, VERDICT_COLOR[r.group])
   row.cols.why:SetText(r.done and "you have enough" or (r.why or ""))

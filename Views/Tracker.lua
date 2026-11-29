@@ -214,7 +214,7 @@ local function build()
             end)
             for k = 1, math.min(#parts, MAX_REAGENTS) do
               n = n + 1
-              fill(line(n), parts[k].item, parts[k].have, parts[k].need, 1, false)
+              fill(line(n), parts[k].item, R.Have(parts[k].item), parts[k].need, 1, false)
             end
           end
         end

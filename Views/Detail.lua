@@ -283,8 +283,9 @@ local function updateTreeRow(row, it, view)
   row.chev:EnableMouse(node.recipe ~= nil)
 
   placeTags(row, it.tags)
-  row.have:SetText(node.have)
-  T.SetColor(row.have, (node.have >= node.need and C.green) or (node.have == 0 and C.dim) or C.num)
+  local have = math.max(R.Have(node.item), node.have)   -- all you have, past what this reagent needs too
+  row.have:SetText(have)
+  T.SetColor(row.have, (have >= node.need and C.green) or (have == 0 and C.dim) or C.num)
   local price, where = R.BuyPrice(node.item)
   if price then
     row.ah:SetText(R.Money(price) .. (where == "vendor" and U.Color(C.dim.hex, " v") or ""))

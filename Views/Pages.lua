@@ -651,7 +651,11 @@ local function npcPage(id)
 
   if I.reverseReady then
     local r = I.reverse
-    addSection(rows, "Sells", r.npcSells[id], itemEntry, "Vendor")
+    addSection(rows, "Sells", r.npcSells[id], function(item, tag)   -- with the vendor's price
+      local price, count = R.VendorOffer(item)
+      local text = price and (R.Money(price) .. (count > 1 and (" / " .. count) or "")) or nil
+      return itemEntry(item, tag, text)
+    end, "Vendor")
     -- QuestieDB's list, plus what the CMaNGOS loot table adds at 0.5% or more (boss loot QuestieDB leaves out);
     -- the rarer world drops every mob of a level shares would bury the list
     local list, seen = {}, {}
@@ -839,8 +843,10 @@ local function bankPage(_, state)
   rows[#rows + 1] = { type = "sorthead", sort = P.BankSort(), onSort = P.SetBankSort,
     labels = { name = "NAME", detail = "TYPE", num = "AMOUNT" }, keys = { name = "name", detail = "type", num = "count" } }
 
+  -- this character's bags are a keypress away: other characters' only
+  local mine = sel == INV.me
   for _, place in ipairs(INV.PLACES) do
-   do
+   if not (mine and place == "bags") then
     local items = rec[place]
     local list = {}
     for id, n in pairs(items or {}) do list[#list + 1] = { id = id, n = n } end
