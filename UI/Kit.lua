@@ -217,9 +217,12 @@ function K.Tabs(parent)
   bar:SetHeight(28)
   bar.tabs, bar.order = {}, {}
 
-  -- the width a tab needs: its label, and its icon when it has one
+  -- the width a tab needs: its label, and its icon when it has one. A font the game hasn't loaded yet measures 0:
+  -- then an estimate from the letters, so the tabs never pile up (they are measured again once it has loaded)
   local function tabWidth(b)
-    return math.ceil(b.label:GetUnboundedStringWidth() + 24 + (b.icon and 22 or 0))
+    local w = b.label:GetUnboundedStringWidth()
+    if not w or w < 4 then w = #(b.text or "") * 8 end
+    return math.ceil(w + 24 + (b.icon and 22 or 0))
   end
 
   function bar:Add(key, label, icon)
@@ -238,6 +241,7 @@ function K.Tabs(parent)
       b.label:SetPoint("CENTER")
     end
     b.label:SetText(label)
+    b.text = label
     b:SetWidth(tabWidth(b))
     local prev = self.order[#self.order]
     if prev then b:SetPoint("LEFT", self.tabs[prev], "RIGHT", 4, 0) else b:SetPoint("LEFT") end
@@ -251,11 +255,21 @@ function K.Tabs(parent)
     return b
   end
 
+  -- something outside the bar that works as a tab (the window's title opens the Welcome page): paint(on)
+  function bar:AddExternal(key, paint)
+    self.tabs[key] = { external = true, paint = paint }
+    self:Paint()
+  end
+
   function bar:Paint()
     for key, b in pairs(self.tabs) do
       local on = (key == self.selected)
-      b.bg:SetShown(on)
-      T.SetColor(b.label, on and C.text or C.muted)
+      if b.external then
+        b.paint(on)
+      else
+        b.bg:SetShown(on)
+        T.SetColor(b.label, on and C.text or C.muted)
+      end
     end
   end
 
@@ -591,7 +605,10 @@ end
 -- or a silver one when rare. Red when hostile, green when friendly.
 function K.ShapeFor(kind, data)
   if kind == "npc" then
-    if data and data.vendor then return "bag", C.blue, "tie" end
+    if data and data.vendor then
+      if (ns.db and ns.db.vendorIcon or "game") == "game" then return "texture", ns.ICONS.vendor end
+      return "bag", C.blue, "tie"
+    end
     if data and data.icon then return "texture", data.icon end
     local c = (data and data.friendly) and C.green or C.red
     if data and data.class == "boss" then return "skull", c end

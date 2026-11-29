@@ -13,8 +13,14 @@ local TEMPLATE = "TomeOfForeverMapPinTemplate"
 local TEX = ns.PATH .. "Media\\Pins\\"
 local ICONS = ns.PATH .. "Media\\Icons\\"   -- the vendor's bag and its rope
 
--- a pin shape's texture: the bag from the list icons, everything else from Media/Pins
-local function shapeTex(shape) return shape == "bag" and (ICONS .. "bag") or (TEX .. shape) end
+-- the vendor icon: the game's (Settings, Map pins) or TOF's bag with its rope
+local function gameVendor() return (ns.db and ns.db.vendorIcon or "game") == "game" end
+
+-- a pin shape's texture: the vendor's icon, everything else from Media/Pins
+local function shapeTex(shape)
+  if shape == "bag" then return gameVendor() and ns.ICONS.vendor or (ICONS .. "bag") end
+  return TEX .. shape
+end
 local PIN_SIZE = 18
 local DOT = 0.41         -- Media/Pins/circle: the dot with its outline fills this much of the texture; halo.tga the rest
 
@@ -89,8 +95,8 @@ function Pin:OnAcquired(p)
   self:SetAlpha(self.restAlpha)
   self.tex:SetTexture(area and (TEX .. "area") or shapeTex(t.shape))
   self.halo:SetShown(not area and t.shape == "circle")
-  self.over:SetShown(t.shape == "bag")
-  self.tex:SetVertexColor(c[1], c[2], c[3])
+  self.over:SetShown(t.shape == "bag" and not gameVendor())
+  if t.shape == "bag" and gameVendor() then self.tex:SetVertexColor(1, 1, 1) else self.tex:SetVertexColor(c[1], c[2], c[3]) end
   self.glow:SetVertexColor(c[1], c[2], c[3], 0.9)
   self.glow:Hide()
 end
@@ -302,8 +308,8 @@ function M.UpdateLegend()
       local c = C[t.color] or C.accent
       r.shape:SetTexture(shapeTex(t.shape))
       r.shape:SetSize(t.shape == "circle" and 16 or 14, t.shape == "circle" and 16 or 14)
-      r.over:SetShown(t.shape == "bag")
-      r.shape:SetVertexColor(c[1], c[2], c[3])
+      r.over:SetShown(t.shape == "bag" and not gameVendor())
+      if t.shape == "bag" and gameVendor() then r.shape:SetVertexColor(1, 1, 1) else r.shape:SetVertexColor(c[1], c[2], c[3]) end
       r.label:SetText(t.label)
       T.SetColor(r.label, on and C.num or C.dim)
       r.count:SetText(count)

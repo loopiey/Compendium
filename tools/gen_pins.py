@@ -221,6 +221,17 @@ def glow():
     return img
 
 
+def arrow(down=False):
+    """a sort arrow for column headers, shown inline in text"""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    pts = [(S * 0.2, S * 0.66), (S * 0.5, S * 0.3), (S * 0.8, S * 0.66)]
+    if down:
+        pts = [(x, S - y) for x, y in pts]
+    d.polygon(pts, fill=FILL)
+    return img
+
+
 def save(img, name, folder=OUT):
     img = img.resize((SIZE, SIZE), Image.LANCZOS)
     img.save(os.path.join(folder, name + ".tga"))
@@ -238,7 +249,8 @@ def main():
     save(area(), "area")
     save(glow(), "glow")
     os.makedirs(ICONS, exist_ok=True)
-    for name, fn in (("dot", dot), ("ring", ring), ("skull", skull), ("bag", bag), ("bagTie", bag_tie)):
+    for name, fn in (("dot", dot), ("ring", ring), ("skull", skull), ("bag", bag), ("bagTie", bag_tie),
+                     ("sortUp", arrow), ("sortDown", lambda: arrow(True))):
         save(fn(), name, ICONS)
     # a preview sheet, tinted, for checking by eye (not shipped)
     colors = {"circle": (226, 86, 74), "area": (226, 86, 74), "quest": (224, 180, 76), "questEnd": (224, 180, 76),

@@ -1,5 +1,5 @@
--- The start page (the Welcome tab): shown the first time the window opens on this account.
--- What TOF does, as cards that lead to its tabs.
+-- The Welcome page (the window's name in the title bar): shown the first time the window opens on this account.
+-- What TOF does, as cards that lead to its tabs; reminders (no AH scan today, mail about to run out); tips.
 local _, ns = ...
 
 local T, K = ns.Theme, ns.Kit
@@ -7,31 +7,74 @@ local C = T.C
 local W = {}
 ns.Welcome = W
 
+W.GITHUB = "https://github.com/loopiey/TomeOfForever"
+
 local CARDS = {
   { tab = "search", icon = ns.ICONS.search, title = "Search",
     text = "Any item, NPC, object or quest: who drops it and how often, who sells it, what it is made from." },
   { tab = "planner", icon = ns.ICONS.planner, title = "Planner",
     text = "Everything you want to make as one shopping list: craft it, buy it or farm it." },
-  { tab = "bank", icon = ns.ICONS.bank, title = "Bank",
+  { tab = "bank", icon = ns.ICONS.bank, title = "Inventory",
     text = "Bags, bank and mail of every character, from anywhere." },
   { tab = "prices", icon = ns.ICONS.prices, title = "Prices",
     text = "Every Auctionator scan, kept. Each item's price against its average." },
-  { tab = "search", icon = ns.ICONS.map, title = "Map",
-    text = "Show on map on any page: where it drops, who sells it, where a quest starts." },
+  { link = W.GITHUB, icon = ns.ICONS.links, title = "Updates",
+    text = "Tome of Forever on GitHub: what's new, and where to report a bug." },
   { tab = "settings", icon = ns.ICONS.settings, title = "Settings",
     text = "Map pins, chat links, guild sharing, AH prices, keys." },
 }
 
 local COLS, GAP, CARD_H, MAX_W = 3, 12, 92, 780
+local LINE_H, MAX_REMINDERS = 22, 4
 
--- onPick(tab): a card was clicked
+-- A link to copy: addons can't open a browser, so the link sits selected in a box for Ctrl+C.
+StaticPopupDialogs = StaticPopupDialogs or {}
+StaticPopupDialogs.TOMEOFFOREVER_LINK = {
+  text = "Ctrl+C copies the link:",
+  button1 = CLOSE or "Close",
+  hasEditBox = true,
+  editBoxWidth = 340,
+  OnShow = function(self, link)
+    local box = self.editBox or self.EditBox
+    if box then box:SetText(link or ""); box:HighlightText(); box:SetFocus() end
+  end,
+  EditBoxOnEnterPressed = function(self) self:GetParent():Hide() end,
+  EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+  timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+function W.ShowLink(link)
+  if StaticPopup_Show then StaticPopup_Show("TOMEOFFOREVER_LINK", nil, nil, link) end
+end
+
+-- What is worth a look today: { icon, text, tab }
+function W.Reminders()
+  local out = {}
+  if Auctionator and ns.Prices and not ns.Prices.ScannedToday() then
+    out[#out + 1] = { icon = ns.ICONS.prices, text = "No AH scan today.", tab = "prices" }
+  end
+  for _, c in ipairs(ns.Inventory.Characters()) do
+    local rec = c.record
+    if rec.mailExpires and rec.mail and next(rec.mail) then
+      local days = math.floor((rec.mailExpires - time()) / 86400)
+      if days <= 3 then
+        local hex = ns.Util.ClassHex(rec.class)
+        local who = hex and ns.Util.Color(hex, c.name) or c.name
+        out[#out + 1] = { icon = ns.ICONS.bank, tab = "bank", text = days <= 0 and ("Mail on " .. who .. " runs out today.")
+          or (("Mail on %s runs out in %d day%s."):format(who, days, days == 1 and "" or "s")) }
+      end
+    end
+  end
+  return out
+end
+
+-- onPick(tab): a card or a reminder was clicked
 function W.Create(parent, onPick)
   local f = CreateFrame("Frame", nil, parent)
   f:Hide()
 
   local logo = f:CreateTexture(nil, "ARTWORK")
   logo:SetSize(64, 64)
-  logo:SetTexture(ns.PATH .. "Media\\Icon")
+  logo:SetTexture(ns.ICONS.welcome)
   local title = T.Text(f, "semibold", 24, C.text)
   title:SetText(ns.NAME)
   local sub = T.Text(f, "regular", 13, C.sub)
@@ -64,9 +107,34 @@ function W.Create(parent, onPick)
       T.SetBorder(self.edges, C.border)
       T.SetColor(self.title, C.text)
     end)
-    card:SetScript("OnClick", function() onPick(spec.tab, spec) end)
+    card:SetScript("OnClick", function()
+      if spec.link then W.ShowLink(spec.link) else onPick(spec.tab, spec) end
+    end)
     cards[i] = card
   end
+
+  -- reminders: a line each, click to go there
+  local remindHead = T.Text(f, "medium", 11, C.dim)
+  remindHead:SetText("REMINDERS")
+  local lines = {}
+  for i = 1, MAX_REMINDERS do
+    local b = CreateFrame("Button", nil, f)
+    b:SetHeight(LINE_H)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(16, 16)
+    b.icon:SetPoint("LEFT")
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    b.text = T.Text(b, "regular", 12.5, C.num)
+    b.text:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
+    b.text:SetPoint("RIGHT")
+    b.text:SetJustifyH("LEFT")
+    b:SetScript("OnEnter", function(self) T.SetColor(self.text, C.accentHi) end)
+    b:SetScript("OnLeave", function(self) T.SetColor(self.text, C.num) end)
+    b:SetScript("OnClick", function(self) if self.tab then onPick(self.tab, {}) end end)
+    b:Hide()
+    lines[i] = b
+  end
+  local shown = 0
 
   local tips = T.Text(f, "regular", 12, C.dim)
   tips:SetJustifyH("CENTER")
@@ -76,7 +144,9 @@ function W.Create(parent, onPick)
     local w = math.min(f:GetWidth() - 40, MAX_W)
     if w <= 0 then return end
     local rows = math.ceil(#cards / COLS)
-    local total = 64 + 14 + 30 + 22 + 28 + rows * CARD_H + (rows - 1) * GAP + 28 + 36
+    local cardsH = rows * CARD_H + (rows - 1) * GAP
+    local remindH = shown > 0 and (20 + shown * LINE_H + 8) or 0
+    local total = 64 + 14 + 30 + 22 + 28 + cardsH + 24 + remindH + 36
     local top = math.max(16, (f:GetHeight() - total) / 2)
     logo:ClearAllPoints()
     logo:SetPoint("TOP", f, "TOP", 0, -top)
@@ -93,17 +163,43 @@ function W.Create(parent, onPick)
       card:SetPoint("TOPLEFT", f, "TOPLEFT", left + col * (cw + GAP), -(y + row * (CARD_H + GAP)))
       card:SetWidth(cw)
     end
+    y = y + cardsH + 24
+    remindHead:SetShown(shown > 0)
+    if shown > 0 then
+      remindHead:ClearAllPoints()
+      remindHead:SetPoint("TOPLEFT", f, "TOPLEFT", left, -y)
+      y = y + 20
+      for i = 1, shown do
+        local b = lines[i]
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", left, -(y + (i - 1) * LINE_H))
+        b:SetWidth(w)
+      end
+      y = y + shown * LINE_H + 8
+    end
     tips:ClearAllPoints()
-    tips:SetPoint("TOP", f, "TOP", 0, -(y + rows * CARD_H + (rows - 1) * GAP + 24))
+    tips:SetPoint("TOP", f, "TOP", 0, -y)
     tips:SetWidth(w)
   end
 
   function f:Refresh()
+    local list = W.Reminders()
+    shown = math.min(#list, MAX_REMINDERS)
+    for i, b in ipairs(lines) do
+      local r = list[i]
+      if i <= shown and r then
+        b.icon:SetTexture(r.icon)
+        b.text:SetText(r.text)
+        b.tab = r.tab
+        b:Show()
+      else
+        b:Hide()
+      end
+    end
     local key = GetBindingKey and GetBindingKey("TOMEOFFOREVER_LOOKUP")
     local keyText = key and ((GetBindingText and GetBindingText(key) or key) .. " looks up the item under your mouse")
       or "Set a key to look up the item under your mouse: Options, Keybindings, AddOns, Tome of Forever"
-    tips:SetText("/tof opens this window  ·  Shift-click a link in chat to open it here\n" .. keyText
-      .. "\nThe book in the title bar brings this page back.")
+    tips:SetText("/tof opens this window  ·  Shift-click a link in chat to open it here\n" .. keyText)
     layout()
   end
 

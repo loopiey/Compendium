@@ -28,10 +28,9 @@ local function build()
   })
 
   local I = ns.ICONS
-  win.tabs:Add("welcome", "Welcome", I.welcome)
   win.tabs:Add("search", "Search", I.search)
   win.tabs:Add("planner", "Planner", I.planner)
-  win.tabs:Add("bank", "Bank", I.bank)
+  win.tabs:Add("bank", "Inventory", I.bank)
   win.tabs:Add("prices", "Prices", I.prices)
   win.tabs:Add("settings", "Settings", I.settings)
 
@@ -105,17 +104,19 @@ local function build()
   end)
   win.welcome:SetAllPoints(win.body)
   function win.ShowWelcome() win.tabs:Select("welcome") end
-  if win.icon then
-    local book = CreateFrame("Button", nil, win.head)
-    book:SetAllPoints(win.icon)
-    book:SetScript("OnClick", function() win.ShowWelcome() end)
-    book:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-      GameTooltip:SetText("Start page", 1, 1, 1)
-      GameTooltip:Show()
-    end)
-    book:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
-  end
+  -- the window's icon and name are the Welcome tab: lit like a tab while it is open
+  local homeBg = win.head:CreateTexture(nil, "BORDER")
+  homeBg:SetColorTexture(T.C.tabOn[1], T.C.tabOn[2], T.C.tabOn[3])
+  homeBg:SetPoint("TOPLEFT", win.head, "TOPLEFT", 4, -6)
+  homeBg:SetPoint("BOTTOMLEFT", win.head, "BOTTOMLEFT", 4, 6)
+  homeBg:SetPoint("RIGHT", win.title, "RIGHT", 10, 0)
+  homeBg:Hide()
+  local home = CreateFrame("Button", nil, win.head)
+  home:SetAllPoints(homeBg)
+  home:SetScript("OnClick", function() win.tabs:Select("welcome") end)
+  home:SetScript("OnEnter", function() if win.tabs.selected ~= "welcome" then T.SetColor(win.title, T.C.accentHi) end end)
+  home:SetScript("OnLeave", function() T.SetColor(win.title, T.C.text) end)
+  win.tabs:AddExternal("welcome", function(on) homeBg:SetShown(on) end)
 
   -- where you left off: the tab, and the page the Search tab showed
   local tab = ns.char.tab

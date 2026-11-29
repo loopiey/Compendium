@@ -8,6 +8,11 @@ local V = {}
 ns.DetailView = V
 
 local ROW_H = 28
+
+-- the sort arrow after a column header's name, in the accent color (an inline texture, so it needs no measuring)
+local ARROWS = ns.PATH .. "Media\\Icons\\"
+local SORT_UP = "  |T" .. ARROWS .. "sortUp:9:9:0:0:64:64:0:64:0:64:224:180:76|t"
+local SORT_DOWN = "  |T" .. ARROWS .. "sortDown:9:9:0:0:64:64:0:64:0:64:224:180:76|t"
 local INDENT = 20
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -150,38 +155,6 @@ local function makeRow(list, view)
 
   makeTreeParts(row, view)
 
-  -- sort header (the Bank tab): one button per column; a second click flips the order
-  row.sorts = {}
-  for _, key in ipairs({ "name", "detail", "num" }) do
-    local b = CreateFrame("Button", nil, row)
-    b:SetHeight(20)
-    b.key = key
-    b.label = T.Text(b, "medium", 11, C.dim)
-    b.label:SetPoint("LEFT")
-    b.label:SetPoint("RIGHT")
-    b.up = K.Glyph(b, "up", 8, C.accent)
-    b.down = K.Glyph(b, "down", 8, C.accent)
-    b:SetScript("OnClick", function(self)
-      local it = row.item
-      if it and it.onSort then it.onSort(it.keys[self.key]); view:Reload() end
-    end)
-    b:SetScript("OnEnter", function(self) T.SetColor(self.label, C.text) end)
-    b:SetScript("OnLeave", function(self) T.SetColor(self.label, self.active and C.accent or C.dim) end)
-    b:Hide()
-    row.sorts[key] = b
-  end
-
-  -- the buttons sit over the entry columns and move with them; the columns are laid out again on every resize,
-  -- and the first layout can happen while the row has no width yet
-  function row:OnColumns()
-    for key, b in pairs(self.sorts or {}) do
-      local x, w = self.colX and self.colX[key], self.colW and self.colW[key]
-      b:ClearAllPoints()
-      b:SetPoint("LEFT", self, "LEFT", x or 0, 0)
-      b:SetWidth(math.max(w or 0, 40))
-    end
-  end
-
   row:RegisterForClicks("LeftButtonUp")
   row:SetScript("OnEnter", function(self)
     local it = self.item
@@ -226,6 +199,17 @@ local function makeRow(list, view)
   row:SetScript("OnClick", function(self)
     local it = self.item
     if it and it.type == "section" then view:Fold(it.text) return end
+    if it and it.type == "sorthead" then   -- the column under the cursor
+      local x = GetCursorPosition() / self:GetEffectiveScale() - (self:GetLeft() or 0)
+      for _, key in ipairs({ "name", "detail", "num" }) do
+        local cx, cw = self.colX and self.colX[key], self.colW and self.colW[key]
+        if cx and cw and x >= cx - 4 and x <= cx + cw + 4 then
+          if it.onSort then it.onSort(it.keys[key]); view:Reload() end
+          return
+        end
+      end
+      return
+    end
     if not it or (it.type ~= "entry" and it.type ~= "tree") or it.kind == "zone" then return end
     if it.kind == "recipe" then view:UseRecipe(it.id) return end
     if it.kind == "item" and IsModifiedClick("CHATLINK") then
@@ -239,7 +223,8 @@ end
 
 local function showParts(row, mode)
   local entry, section, note, tree, head = mode == "entry", mode == "section", mode == "note", mode == "tree", mode == "treehead"
-  for _, key in ipairs({ "name", "detail", "num" }) do row.cols[key]:SetShown(entry) end
+  local sortHead = mode == "sorthead"   -- drawn in the entry columns themselves, so it lays out like every row
+  for _, key in ipairs({ "name", "detail", "num" }) do row.cols[key]:SetShown(entry or sortHead) end
   row.iconBox:SetShown(entry)
   if not entry then row.tagBox:Hide() end
   row.title:SetShown(section)
@@ -258,7 +243,6 @@ local function showParts(row, mode)
   end
   row.filter:SetShown(mode == "filter")
   if mode ~= "filter" then row.flabel:Hide() end
-  for _, b in pairs(row.sorts) do b:SetShown(mode == "sorthead") end
   row.srcHead:SetShown(head)
   row.have:SetShown(tree or head)
   row.ah:SetShown(tree or head)
@@ -378,21 +362,13 @@ local function updateRow(row, it, view)
   elseif it.type == "sorthead" then
     showParts(row, "sorthead")
     row.line:Show()
-    for key, b in pairs(row.sorts) do
-      local right = key == "num"
-      b.label:SetJustifyH(right and "RIGHT" or "LEFT")
-      b.label:SetText(it.labels[key])
-      b.active = it.sort.key == it.keys[key]
-      T.SetColor(b.label, b.active and C.accent or C.dim)
-      local tw = math.ceil(b.label:GetUnboundedStringWidth())
-      for _, g in ipairs({ b.up, b.down }) do
-        g:ClearAllPoints()
-        if right then g:SetPoint("RIGHT", b, "RIGHT", -(tw + 8), 0) else g:SetPoint("LEFT", b, "LEFT", tw + 8, 0) end
-      end
-      b.up:SetShown(b.active and not it.sort.desc)
-      b.down:SetShown(b.active and it.sort.desc == true)
+    for _, key in ipairs({ "name", "detail", "num" }) do
+      local fs = row.cols[key]
+      local active = it.sort.key == it.keys[key]
+      setStyle(fs, "medium", 11, active and C.accent or C.dim)
+      local arrow = active and (it.sort.desc and SORT_DOWN or SORT_UP) or ""
+      fs:SetText(key == "num" and (arrow .. it.labels[key]) or (it.labels[key] .. arrow))
     end
-    if row.LayoutColumns then row:LayoutColumns() end   -- places the buttons (OnColumns)
   elseif it.type == "treehead" then
     showParts(row, "treehead")
     row.line:Show()
@@ -410,6 +386,9 @@ local function updateRow(row, it, view)
   else
     showParts(row, "entry")
     row.line:Show()
+    setStyle(row.cols.name, "medium", 13, C.text)     -- this row may have been a column header before
+    setStyle(row.cols.detail, "regular", 12, C.sub)
+    setStyle(row.cols.num, "mono", 12, C.num)
     local name = it.name
     if it.liveName then   -- items the data has no name for: the client's, once loaded
       local n = R.ItemName(it.id) or U.GetItemInfo(it.id)
@@ -571,7 +550,7 @@ function V.Create(parent)
   local share = K.Button(head, "Share in chat", "default")
   share.tooltip = "Put a ready answer in your chat box. You press Enter to send it."
 
-  local mapBtn = K.Button(head, "Show on map", "default")
+  local mapBtn = K.Button(head, "Show on map", "default", ns.ICONS.map)
   mapBtn.tooltip = "Pins on the world map: who drops it, sells it or holds it, and where. They stay until you take them off (the x on the map's legend, or this button again)."
 
   local title = T.Text(head, "semibold", 19, C.text)
@@ -772,8 +751,11 @@ function V.Create(parent)
   end
 
   -- something the page shows changed (bags, known recipes, prices): rebuild it in place
+  -- while hidden (another tab, the window closed) only noted: built again when shown
+  local stale = false
   function f:Reload()
-    if page and f:IsVisible() then load(page.kind, page.id, true, true) end
+    if not page then return end
+    if f:IsVisible() then stale = false; load(page.kind, page.id, true, true) else stale = true end
   end
 
   back:SetScript("OnClick", function()
@@ -811,6 +793,7 @@ function V.Create(parent)
 
   -- a view shown by a tab: lay it out again once the game has sized it
   f:HookScript("OnShow", function()
+    if page and stale then f:Reload() end
     C_Timer.After(0, function() if page and f:IsVisible() then render(true) end end)
   end)
   f:SetScript("OnSizeChanged", function()

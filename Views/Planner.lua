@@ -122,7 +122,7 @@ local function updateGoalRow(row, info, view)
   row.sub:SetText(table.concat(parts, " · "))
   row:SetProgress(info.progress)
   local pct = math.floor(info.progress * 100 + 0.5)
-  local have = info.want > 1 and (("  ·  have %d of %d"):format(math.min(info.have, info.want), info.want)) or ""
+  local have = info.want > 1 and (("  ·  have %d of %d"):format(info.have, info.want)) or ""
   row.pct:SetText(pct .. "% gathered" .. have)
 end
 

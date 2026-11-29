@@ -433,6 +433,16 @@ function PH.LoadSummaries(onDone, key)
   end, onDone)
 end
 
+-- has any auction house been scanned today?
+function PH.ScannedToday()
+  local p = ns.db and ns.db.prices
+  local today = dayOf()
+  for _, m in pairs(p and p.markets or {}) do
+    if m.today and m.today.day == today and next(m.today.items or {}) then return true end
+  end
+  return false
+end
+
 -- items (any market), samples today, characters of storage (about the bytes it adds to the saved file)
 function PH.Status()
   local p = ns.db and ns.db.prices

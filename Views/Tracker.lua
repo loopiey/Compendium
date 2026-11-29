@@ -182,7 +182,7 @@ local function build()
     b.name:SetText(q and U.Color(U.QualityHex(q), name) or name)
     if not q then U.WhenItemLoaded(itemID, function() f:Refresh() end) end
     b.name:SetAlpha((depth > 0 and have >= want) and 0.6 or 1)   -- reagents you have enough of step back
-    b.count:SetText(("%d/%d"):format(math.min(have, want), want))
+    b.count:SetText(("%d/%d"):format(have, want))
     T.SetColor(b.count, progressColor(have, want))
     b:Show()
   end

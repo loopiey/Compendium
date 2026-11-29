@@ -191,7 +191,8 @@ local function zoneRows(rows, spawns)
   for _, z in ipairs(zones) do
     local c = U.Coords(z.x, z.y)
     rows[#rows + 1] = {
-      type = "entry", kind = "zone", id = z.area, name = z.name or ("Zone " .. z.area), icon = ns.ICONS.map,
+      type = "entry", kind = "zone", id = z.area, name = z.name or ("Zone " .. z.area),
+      icon = D.IsDungeon(z.area) and ns.ICONS.dungeon or ns.ICONS.map,
       detail = c and ("first spot " .. c) or nil,
       tag = nil, num = z.count > 0 and (z.count == 1 and "1 spot" or (z.count .. " spots")) or nil,
     }
@@ -820,9 +821,8 @@ local function bankPage(_, state)
   local sel = state.char
   if not sel or not INV.Get(sel) then sel = INV.me end
   local rec = INV.Get(sel) or {}
-  local mine = sel == INV.me
   local who = rec.name or "this character"
-  local page = { kind = "bank", id = 0, title = mine and "Bank and mail" or "Bags, bank and mail", titleHex = "e6e8ec", rows = {},
+  local page = { kind = "bank", id = 0, title = "Inventory", titleHex = "e6e8ec", rows = {},
     iconTexture = ns.ICONS.bank, noShare = true }
   local rows = page.rows
 
@@ -839,9 +839,8 @@ local function bankPage(_, state)
   rows[#rows + 1] = { type = "sorthead", sort = P.BankSort(), onSort = P.SetBankSort,
     labels = { name = "NAME", detail = "TYPE", num = "AMOUNT" }, keys = { name = "name", detail = "type", num = "count" } }
 
-  -- your own bags are a keypress away: only other characters' bags show
   for _, place in ipairs(INV.PLACES) do
-   if not (mine and place == "bags") then
+   do
     local items = rec[place]
     local list = {}
     for id, n in pairs(items or {}) do list[#list + 1] = { id = id, n = n } end
@@ -879,7 +878,8 @@ local function bankPage(_, state)
     end
    end
   end
-  page.subtitle = who .. (rec.realm and (" · " .. rec.realm) or "") .. " · as you last saw them · click an item to open it"
+  local hex = U.ClassHex(rec.class)
+  page.subtitle = (hex and U.Color(hex, who) or who) .. ((rec.realm and rec.realm ~= "") and (" · " .. rec.realm) or "")
   return page
 end
 
@@ -1084,11 +1084,17 @@ local function settingsPage()
   note(rows, "Buy or farm: the Planner buys when the AH costs less than the farming time is worth at this rate. "
     .. "Any other amount: type it in the Planner's title bar (now " .. (R.Money(gph) or "?") .. ").")
 
+  choice(rows, "Count what you have on", db.countAlts and "all" or "this",
+    { { "this", "This character" }, { "all", "All characters" } },
+    function(v) db.countAlts = (v == "all") or nil; ns.Fire("INVENTORY_CHANGED") end)
+
   section(rows, "Map pins")
   choice(rows, "Style", db.pinStyle or "dots",
     { { "dots", "Dots" }, { "areas", "Areas" } }, function(v) db.pinStyle = v; ns.Map.Refresh() end)
   choice(rows, "Size", db.pinSize or "small",
     { { "small", "Small" }, { "medium", "Medium" }, { "large", "Large" } }, function(v) db.pinSize = v; ns.Map.Refresh() end)
+  choice(rows, "Vendor icon", db.vendorIcon or "game",
+    { { "game", "The game's" }, { "tof", "TOF's bag" } }, function(v) db.vendorIcon = v; ns.Map.Refresh() end)
   choice(rows, "Opacity", db.pinOpacity or 80,
     { { 60, "60%" }, { 80, "80%" }, { 100, "100%" } }, function(v) db.pinOpacity = v; ns.Map.Refresh() end)
 

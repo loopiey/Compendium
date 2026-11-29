@@ -184,10 +184,15 @@ function R.BankCount(itemID)
   return math.max(client, saved, 0)
 end
 
--- what this character has: bags, bank and mailbox (alts are listed apart, they don't count)
+-- What you have: this character's bags, bank and mailbox; with "Count what you have on: All characters" (Settings,
+-- Planner) every other character's too.
 function R.Have(itemID)
   local mail = ns.Inventory and ns.Inventory.Mail(itemID) or 0
-  return R.BagCount(itemID) + R.BankCount(itemID) + mail
+  local n = R.BagCount(itemID) + R.BankCount(itemID) + mail
+  if ns.db and ns.db.countAlts and ns.Inventory then
+    for _, alt in ipairs(ns.Inventory.Alts(itemID)) do n = n + alt.count end
+  end
+  return n
 end
 
 local CALLER = ns.KEY

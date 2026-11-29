@@ -19,6 +19,9 @@ ns.ICONS = {
   bank = icon("INV_Misc_Bag_08"),
   prices = icon("INV_Misc_Coin_01"),
   map = icon("INV_Misc_Map_01"),
+  dungeon = icon("Spell_Arcane_PortalIronForge"),
+  links = icon("INV_Scroll_03"),
+  vendor = "Interface\\GossipFrame\\VendorGossipIcon",   -- the game's own vendor icon
   settings = icon("Trade_Engineering"),
 }
 
@@ -163,6 +166,8 @@ local function slash(msg)
     else
       help()
     end
+  elseif cmd == "inventory" or cmd == "inv" then
+    ns.UI.ShowBank()
   elseif cmd == "settings" or cmd == "options" or cmd == "config" then
     ns.UI.ShowSettings()
   elseif cmd == "prices" then

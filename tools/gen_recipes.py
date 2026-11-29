@@ -14,7 +14,8 @@ Tables (all from the same build):
   SpellName          recipe names
   SpellCooldowns     cooldowns (Mooncloth, transmutes)
   ItemXItemEffect + ItemEffect   which item teaches which recipe (TriggerType 6 = learn)
-  ItemSparse         the pattern's required skill rank, item names, vendor buy prices
+  ItemSparse         the pattern's required skill rank, item names, vendor buy prices (reagents, and every item
+                     QuestieDB lists a vendor for, read from ../QuestieDB/QuestieDB_Forever.toc)
   Item               item class: which Trade Goods are herbs, ore, leather or enchanting materials
 """
 import argparse
@@ -60,6 +61,21 @@ def fetch(table, build, fresh):
 def rows(path):
     with open(path, encoding="utf-8", newline="") as f:
         yield from csv.DictReader(f)
+
+
+def questie_vendor_items():
+    """Items QuestieDB lists a vendor for (field 14 in its baked TOC metadata), when QuestieDB sits next to this addon."""
+    import re
+    toc = os.path.join(HERE, "..", "..", "QuestieDB", "QuestieDB_Forever.toc")
+    out = set()
+    if not os.path.exists(toc):
+        print("QuestieDB not found: vendor prices for reagents only", file=sys.stderr)
+        return out
+    for line in open(toc, encoding="utf-8", errors="replace"):
+        m = re.match(r"^## X-Item-(\d+)-14: ", line)
+        if m:
+            out.add(int(m.group(1)))
+    return out
 
 
 def raw_rows(path):
@@ -167,10 +183,11 @@ def main():
         wanted_items.update(i for i, _ in r["reagents"])
         wanted_items.add(r["out"][0])
     teacher_items = {i for s in teachers.values() for i in s}
+    vendor_items = questie_vendor_items()
     items = {}
     for r in rows(fetch("ItemSparse", b, fresh)):
         iid = int(r["ID"])
-        if iid in wanted_items or iid in teacher_items:
+        if iid in wanted_items or iid in teacher_items or iid in vendor_items:
             items[iid] = r
 
     for spell, rec in recipes.items():
@@ -187,9 +204,9 @@ def main():
     for spell, rec in recipes.items():
         by_item[rec["out"][0]].append(spell)
 
-    # vendor buy price per unit for reagents (used only where QuestieDB lists a vendor)
+    # vendor buy price per unit: reagents, and every item QuestieDB lists a vendor for (used only where it does)
     buy = {}
-    for iid in sorted({i for r in recipes.values() for i, _ in r["reagents"]}):
+    for iid in sorted({i for r in recipes.values() for i, _ in r["reagents"]} | vendor_items):
         r = items.get(iid)
         if r:
             price, stack = int(r["BuyPrice"] or 0), max(int(r["VendorStackCount"] or 1), 1)
