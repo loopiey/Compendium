@@ -849,9 +849,13 @@ local function settingsPage()
   local db = ns.db
 
   section(rows, "Opening it")
-  local key = GetBindingKey and GetBindingKey("TOMEOFFOREVER_TOGGLE")
-  note(rows, key and ("Key: " .. key .. ". Change it in the game's Options, Keybindings, AddOns, Tome of Forever.")
-    or "No key yet. Set one in the game's Options, Keybindings, AddOns, Tome of Forever (also: look up the item under the mouse).")
+  local function keyText(action)
+    local k = GetBindingKey and GetBindingKey(action)
+    if not k then return "no key" end
+    return GetBindingText and GetBindingText(k) or k
+  end
+  note(rows, "Open or close: " .. keyText("TOMEOFFOREVER_TOGGLE") .. " · Look up the item under the mouse: "
+    .. keyText("TOMEOFFOREVER_LOOKUP") .. ". Change them in the game's Options, Keybindings, AddOns, Tome of Forever.")
   choice(rows, "Minimap button", (db.minimap and db.minimap.hide) and "off" or "on",
     { { "on", "Shown" }, { "off", "Hidden" } }, function(v) ns.MinimapButton.SetShown(v == "on") end)
 
@@ -875,14 +879,14 @@ local function settingsPage()
   section(rows, "Map pins")
   choice(rows, "Style", db.pinStyle or "dots",
     { { "dots", "Dots" }, { "areas", "Areas" } }, function(v) db.pinStyle = v; ns.Map.Refresh() end)
-  choice(rows, "Size", db.pinSize or "medium",
+  choice(rows, "Size", db.pinSize or "small",
     { { "small", "Small" }, { "medium", "Medium" }, { "large", "Large" } }, function(v) db.pinSize = v; ns.Map.Refresh() end)
   choice(rows, "Opacity", db.pinOpacity or 80,
     { { 60, "60%" }, { 80, "80%" }, { 100, "100%" } }, function(v) db.pinOpacity = v; ns.Map.Refresh() end)
 
   section(rows, "Guild")
   choice(rows, "Share crate openings", ns.Opened.Sharing() and "on" or "off",
-    { { "on", "With my guild" }, { "off", "Off" } }, function(v) db.shareOff = (v == "off") or nil end)
+    { { "on", "Guild chat" }, { "off", "Off" } }, function(v) db.shareOff = (v == "off") or nil end)
 
   section(rows, "AH prices")
   choice(rows, "Record from Auctionator", ns.Prices.Recording() and "on" or "off",

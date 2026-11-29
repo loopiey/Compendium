@@ -20,13 +20,13 @@ PN.TYPES = {
   { key = "quest", label = "Quest giver", shape = "quest", color = "accent", size = 16 },
   { key = "turnin", label = "Turn in", shape = "questEnd", color = "accent", size = 16 },
 }
-PN.AREA_SIZE = 44
+PN.AREA_SIZE = 56
 
--- settings: style, size and opacity
-PN.SIZES = { small = 0.8, medium = 1, large = 1.3 }
+-- settings: style, size and opacity. Small (a 6 px dot) is the default.
+PN.SIZES = { small = 0.6, medium = 0.8, large = 1 }
 PN.OPACITY = { [60] = 0.6, [80] = 0.8, [100] = 1 }
 function PN.Style() return (ns.db and ns.db.pinStyle) or "dots" end
-function PN.Scale() return PN.SIZES[ns.db and ns.db.pinSize or "medium"] or 1 end
+function PN.Scale() return PN.SIZES[ns.db and ns.db.pinSize or "small"] or PN.SIZES.small end
 function PN.Alpha() return PN.OPACITY[ns.db and ns.db.pinOpacity or 80] or 0.8 end
 PN.TYPE = {}
 for i, t in ipairs(PN.TYPES) do t.order = i; PN.TYPE[t.key] = t end

@@ -26,7 +26,6 @@ local function build()
   win = K.Window(ns.KEY .. "MainWindow", {
     title = ns.NAME, icon = ns.PATH .. "Media\\Icon", width = 1040, height = 660, minWidth = 820, minHeight = 480, save = ns.db.window,
   })
-  win.hint:SetText("/db")
 
   win.tabs:Add("search", "Search")
   win.tabs:Add("planner", "Planner")
@@ -175,6 +174,22 @@ BINDING_NAME_TOMEOFFOREVER_PLANNER = "Open the Planner"
 
 function TomeOfForever_ToggleWindow() UI.Toggle() end
 function TomeOfForever_ShowPlanner() UI.ShowPlanner() end
+
+-- A new install gets one key: Ctrl-D looks up the item under the mouse. Only when no action has Ctrl-D and the lookup
+-- has no key yet; once per account, after that the keys are the player's.
+local DEFAULT_KEY, DEFAULT_ACTION = "CTRL-D", "TOMEOFFOREVER_LOOKUP"
+ns.On("PLAYER_LOGIN", function()
+  local db = ns.db
+  if not db or db.defaultKeyDone or InCombatLockdown() then return end
+  if not (SetBinding and SaveBindings and GetBindingKey and GetBindingAction and GetCurrentBindingSet) then return end
+  if not GetBindingKey("TOGGLEGAMEMENU") then return end   -- the game's keys aren't loaded yet: try next login
+  db.defaultKeyDone = true
+  if GetBindingKey(DEFAULT_ACTION) or (GetBindingAction(DEFAULT_KEY) or "") ~= "" then return end
+  if SetBinding(DEFAULT_KEY, DEFAULT_ACTION) then
+    SaveBindings(GetCurrentBindingSet())
+    ns.Print("Ctrl-D looks up the item under your mouse (Keybindings, AddOns, Tome of Forever).")
+  end
+end)
 
 -- the item in the tooltip showing now (bags, bank, loot, the auction house, a chat link...)
 local function hoveredItem()

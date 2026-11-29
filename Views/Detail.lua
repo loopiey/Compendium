@@ -2,7 +2,7 @@
 -- Crafted items show their reagent tree: the arrow opens a crafted reagent's own recipe in place.
 local _, ns = ...
 
-local T, K, U, D, I, P, R = ns.Theme, ns.Kit, ns.Util, ns.Data, ns.Index, ns.Pages, ns.Recipes
+local T, K, U, I, P, R = ns.Theme, ns.Kit, ns.Util, ns.Index, ns.Pages, ns.Recipes
 local C = T.C
 local V = {}
 ns.DetailView = V
@@ -813,9 +813,7 @@ function V.Create(parent)
     pcall(api.RegisterForDBUpdate, ns.KEY, function() if page and page.tree then f:Reload() end end)
   end
 
-  local foot1 = "Sources: QuestieDB " .. (D.questieVersion or "") .. " · drop chances: Wowhead, CMaNGOS · recipes: Forever " .. (R.Build() or "?")
-  footText:SetText(foot1 .. (R.HasAuctionator() and " · prices: Auctionator" or " · AH prices need Auctionator")
-    .. " · Shift-click a row to link it")
+  footText:SetText("Shift-click a row to link it" .. (R.HasAuctionator() and "" or " · AH prices need Auctionator"))
   paintHeader()
   return f
 end

@@ -37,6 +37,7 @@ TomeOfForeverMapPinMixin = CreateFromMixins(MapCanvasPinMixin)
 local Pin = TomeOfForeverMapPinMixin
 
 function Pin:OnLoad()
+  if rawget(self, "tex") then return end   -- the template's OnLoad and the canvas may both call this
   self:UseFrameLevelType("PIN_FRAME_LEVEL_AREA_POI")
   self:SetScalingLimits(1, 1.0, 1.3)   -- grow a little as the map zooms in
   self:SetSize(PIN_SIZE, PIN_SIZE)
@@ -59,6 +60,7 @@ function Pin:OnAcquired(p)
   local c = C[t.color] or C.accent
   local area = PN.Style() == "areas" and t.shape == "circle"
   local size = (area and PN.AREA_SIZE or t.size or PIN_SIZE) * PN.Scale()
+  if not area and t.shape ~= "circle" then size = math.max(size, 12) end   -- a ! or ? stays readable
   self:SetSize(size, size)
   self.glow:SetSize(size * (area and 1.2 or 2.2), size * (area and 1.2 or 2.2))
   self.restAlpha = PN.Alpha() * (area and 0.55 or 1)
