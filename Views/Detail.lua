@@ -804,6 +804,10 @@ function V.Create(parent)
     end)
   end
 
+  -- a view shown by a tab: lay it out again once the game has sized it
+  f:HookScript("OnShow", function()
+    C_Timer.After(0, function() if page and f:IsVisible() then render(true) end end)
+  end)
   f:SetScript("OnSizeChanged", function()
     if page then render(true) end
   end)
@@ -817,6 +821,7 @@ function V.Create(parent)
   ns.Listen("OPENED_CHANGED", function(box) if page and page.kind == "item" and page.id == box then f:Reload() end end)
   ns.Listen("KNOWN_CHANGED", function() if page and page.recipe then f:Reload() end end)
   ns.Listen("PRICES_READY", function() if page and page.kind == "prices" then f:Reload() end end)
+  ns.Listen("PRICE_MARKET_CHANGED", function() if page and page.kind == "prices" then f:Reload() end end)
   ns.Listen("PRICE_RECORDED", function(id)
     if page and page.kind == "item" and page.id == id and f:IsVisible() then pricePanel:Refresh() end
   end)

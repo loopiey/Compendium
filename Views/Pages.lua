@@ -793,7 +793,7 @@ local function bankPage(_, state)
   end
 
   rows[#rows + 1] = { type = "sorthead", sort = P.BankSort(), onSort = P.SetBankSort,
-    labels = { name = "NAME", detail = "TYPE", num = "#" }, keys = { name = "name", detail = "type", num = "count" } }
+    labels = { name = "NAME", detail = "TYPE", num = "AMOUNT" }, keys = { name = "name", detail = "type", num = "count" } }
 
   -- your own bags are a keypress away: only other characters' bags show
   for _, place in ipairs(INV.PLACES) do
@@ -916,13 +916,21 @@ local function pricesPage(_, state)
   local page = { kind = "prices", id = 0, title = "AH prices", titleHex = "e6e8ec", rows = {}, noShare = true,
     iconTexture = "Interface\\Icons\\INV_Misc_Coin_01" }
   local rows = page.rows
-  page.subtitle = "every Auctionator scan · kept " .. PH.Keep() .. " days · click an item for its chart"
+  page.subtitle = PH.LABEL[PH.View()] .. " · every Auctionator scan · kept " .. PH.Keep() .. " days · click an item for its chart"
   if not Auctionator then
     note(rows, "Needs Auctionator: TOF keeps the prices its scans find.", "warn")
     return page
   end
-  local all, fresh = PH.Summaries()
-  if not fresh then PH.LoadSummaries(function() ns.Fire("PRICES_READY") end) end
+  local view = PH.View()
+  local markets = PH.Markets()
+  if #markets > 1 then   -- which auction house
+    local options = {}
+    for _, key in ipairs(markets) do options[#options + 1] = { key = key, label = PH.LABEL[key] } end
+    rows[#rows + 1] = { type = "filter", key = "market", value = view, options = options,
+      onPick = function(k) PH.SetView(k) end }
+  end
+  local all, fresh = PH.Summaries(view)
+  if not fresh then PH.LoadSummaries(function() ns.Fire("PRICES_READY") end, view) end
   if not all then
     note(rows, "Reading the price history…")
     return page

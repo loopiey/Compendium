@@ -3,11 +3,11 @@
 
     python tools/gen_pins.py
 
-Media/Pins, the world map: circle.tga is a dot with a dark outline and a soft halo around it (the dot fills 60% of
-the texture); quest.tga "!" and questEnd.tga "?" quest marks; area.tga a soft patch for the "areas" style (many run
+Media/Pins, the world map: circle.tga is a small dot with a thick dark ring (41% of the texture) and halo.tga the
+flat light disk drawn behind it, untinted (the look of Questie's pfQuest-style nodes); quest.tga "!" and questEnd.tga "?" quest marks; area.tga a soft patch for the "areas" style (many run
 together into a region); glow.tga the soft ring shown on hover.
 Media/Icons, the lists: dot.tga (a mob), ring.tga (around the dot: gold for elite, silver for rare), skull.tga (a
-boss), bag.tga (a vendor).
+boss), bag.tga (a vendor) with bagTie.tga, its rope, drawn over it in another color.
 All white with a dark outline: the game tints the white with SetVertexColor and the outline stays dark.
 Needs Pillow. Not shipped with the addon.
 """
@@ -67,17 +67,20 @@ def shaded_disk(img, box):
 
 
 def circle():
-    """map dot: soft halo, dark outline, shaded fill; the outlined dot is 60% of the texture"""
+    """map dot, like Questie's: a small fill and a thick dark ring (41% of the texture); halo.tga goes behind it"""
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    halo = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(halo).ellipse([S * 0.13, S * 0.13, S * 0.87, S * 0.87], fill=115)
-    halo = halo.filter(ImageFilter.GaussianBlur(S * 0.06))
-    img.paste(Image.new("RGBA", (S, S), FILL), (0, 0), halo)
     d = ImageDraw.Draw(img)
-    r = S * 0.30
+    r = S * 0.205
     d.ellipse([S / 2 - r, S / 2 - r, S / 2 + r, S / 2 + r], fill=EDGE)
-    r2 = S * 0.225
+    r2 = S * 0.14
     shaded_disk(img, [S / 2 - r2, S / 2 - r2, S / 2 + r2, S / 2 + r2])
+    return img
+
+
+def halo():
+    """a flat light disk with a crisp edge, behind a map dot (not tinted)"""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(img).ellipse([S * 0.02, S * 0.02, S * 0.98, S * 0.98], fill=(214, 214, 214, 40))
     return img
 
 
@@ -136,9 +139,18 @@ def bag():
     d.polygon([(S * 0.38, S * 0.27), (S * 0.62, S * 0.27), (S * 0.58, S * 0.42), (S * 0.42, S * 0.42)], fill=255)  # neck
     d.polygon([(S * 0.26, S * 0.08), (S * 0.42, S * 0.20), (S * 0.5, S * 0.12), (S * 0.58, S * 0.20),
                (S * 0.74, S * 0.08), (S * 0.66, S * 0.29), (S * 0.34, S * 0.29)], fill=255)   # the gathered top
-    holes = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(holes).rounded_rectangle([S * 0.33, S * 0.27, S * 0.67, S * 0.34], radius=S * 0.02, fill=255)  # tie
-    return outlined(mask, holes)
+    return outlined(mask)
+
+
+def bag_tie():
+    """the rope round the bag's neck, drawn over bag.tga in its own color"""
+    mask = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(mask)
+    d.rounded_rectangle([S * 0.32, S * 0.26, S * 0.68, S * 0.35], radius=S * 0.035, fill=255)     # the band
+    w = int(S * 0.045)
+    d.line([(S * 0.47, S * 0.33), (S * 0.41, S * 0.50)], fill=255, width=w)                       # the ends
+    d.line([(S * 0.53, S * 0.33), (S * 0.59, S * 0.47)], fill=255, width=w)
+    return outlined(mask)
 
 
 def square():
@@ -220,12 +232,13 @@ ICONS = os.path.join(HERE, "..", "Media", "Icons")
 def main():
     os.makedirs(OUT, exist_ok=True)
     save(circle(), "circle")
+    save(halo(), "halo")
     save(bang(), "quest")
     save(bang(True), "questEnd")
     save(area(), "area")
     save(glow(), "glow")
     os.makedirs(ICONS, exist_ok=True)
-    for name, fn in (("dot", dot), ("ring", ring), ("skull", skull), ("bag", bag)):
+    for name, fn in (("dot", dot), ("ring", ring), ("skull", skull), ("bag", bag), ("bagTie", bag_tie)):
         save(fn(), name, ICONS)
     # a preview sheet, tinted, for checking by eye (not shipped)
     colors = {"circle": (226, 86, 74), "area": (226, 86, 74), "quest": (224, 180, 76), "questEnd": (224, 180, 76),

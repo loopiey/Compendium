@@ -252,6 +252,12 @@ function K.Tabs(parent)
     if self.onSelect then self.onSelect(key) end
   end
 
+  -- no tab chosen (the window shows something else, the start page)
+  function bar:Clear()
+    self.selected = nil
+    self:Paint()
+  end
+
   function bar:Remeasure()
     local total = 1
     for _, key in ipairs(self.order) do
@@ -426,8 +432,21 @@ function K.Columns(row, spec, gap, padLeft, padRight)
       row.cols[col.key] = fs
     end
   end
-  local function layout()
-    local w = row:GetWidth() - padLeft - padRight
+  local layout
+  local tries = 0
+  layout = function()
+    -- A row made on the frame its list got its size measures 0 wide, and the game may not tell it when it gets its
+    -- width: look again on the next frames (a few times) while it is shown.
+    local rw = row:GetWidth()
+    if not rw or rw < 2 then
+      if row:IsVisible() and tries < 5 and C_Timer then
+        tries = tries + 1
+        C_Timer.After(0, layout)
+      end
+    else
+      tries = 0
+    end
+    local w = (rw or 0) - padLeft - padRight
     local fixed, flex = 0, 0
     for _, col in ipairs(spec) do
       if col.width then fixed = fixed + col.width else flex = flex + (col.flex or 1) end
@@ -461,6 +480,13 @@ local MASK_ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local ICONS = ns.PATH .. "Media\\Icons\\"
 local ICON_SHAPES = { dot = 0.46, skull = 0.74, bag = 0.74 }   -- size, part of the box
 local SILVER = { 0.8, 0.82, 0.87 }
+local ROPE = { 0.86, 0.66, 0.36 }
+-- what goes over a shape, in its own color: rings around a mob's dot, the rope on a vendor's bag
+local OVERLAYS = {
+  elite = { tex = "ring", size = 0.88, color = C.accent },
+  rare = { tex = "ring", size = 0.88, color = SILVER },
+  tie = { tex = "bagTie", size = 0.74, color = ROPE },
+}
 
 function K.IconBox(parent, size)
   local f = CreateFrame("Frame", nil, parent)
@@ -508,7 +534,7 @@ function K.IconBox(parent, size)
     self.icon:Show()
   end
 
-  -- shape: "dot" (a mob; ring "elite" or "rare" around it), "skull" (a boss), "bag" (a vendor), "circle",
+  -- shape: "dot" (a mob; ring "elite" or "rare" around it), "skull" (a boss), "bag" (a vendor; ring "tie"), "circle",
   -- "square", "diamond", "quest"
   function f:SetShape(shape, c, ring)
     reset()
@@ -524,11 +550,11 @@ function K.IconBox(parent, size)
       self.shape:SetVertexColor(c[1], c[2], c[3])
       self.shape:SetSize(s * k, s * k)
       self.shape:Show()
-      if ring then
-        local rc = ring == "elite" and C.accent or SILVER
-        self.ring:SetTexture(ICONS .. "ring")
-        self.ring:SetVertexColor(rc[1], rc[2], rc[3])
-        self.ring:SetSize(s * 0.88, s * 0.88)
+      local o = ring and OVERLAYS[ring]
+      if o then
+        self.ring:SetTexture(ICONS .. o.tex)
+        self.ring:SetVertexColor(o.color[1], o.color[2], o.color[3])
+        self.ring:SetSize(s * o.size, s * o.size)
         self.ring:Show()
       end
       return
@@ -554,7 +580,7 @@ end
 -- or a silver one when rare. Red when hostile, green when friendly.
 function K.ShapeFor(kind, data)
   if kind == "npc" then
-    if data and data.vendor then return "bag", C.blue end
+    if data and data.vendor then return "bag", C.blue, "tie" end
     local c = (data and data.friendly) and C.green or C.red
     if data and data.class == "boss" then return "skull", c end
     local ring = data and ((data.rare and "rare") or (data.class == "elite" and "elite")) or nil

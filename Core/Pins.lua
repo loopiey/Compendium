@@ -22,8 +22,8 @@ PN.TYPES = {
 }
 PN.AREA_SIZE = 56
 
--- settings: style, size and opacity. Small (a 6 px dot) is the default.
-PN.SIZES = { small = 0.6, medium = 0.8, large = 1 }
+-- settings: style, size and opacity. Small (a 4 px dot, like Questie's) is the default.
+PN.SIZES = { small = 0.42, medium = 0.55, large = 0.7 }
 PN.OPACITY = { [60] = 0.6, [80] = 0.8, [100] = 1 }
 function PN.Style() return (ns.db and ns.db.pinStyle) or "dots" end
 function PN.Scale() return PN.SIZES[ns.db and ns.db.pinSize or "small"] or PN.SIZES.small end
@@ -126,49 +126,52 @@ end
 
 PN.Thin = thin
 
--- The continent a zone map lies on and the zone's rectangle on it, from the client (C_Map.GetMapRectOnMap), so the
--- pins show on Kalimdor and the Eastern Kingdoms too. Cached per zone; false when there is none.
+-- The bigger maps a zone lies on (its continent, the world map) and the zone's rectangle on each, from the client
+-- (C_Map.GetMapRectOnMap), so the pins show on Kalimdor, the Eastern Kingdoms and Azeroth too. Cached per zone.
 local CONTINENT = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
+local WORLD = Enum and Enum.UIMapType and Enum.UIMapType.World or 1
 local rects = {}
-local function continentRect(m)
-  local r = rects[m]
-  if r ~= nil then return r or nil end
-  r = false
+local function biggerMaps(m)
+  local list = rects[m]
+  if list then return list end
+  list = {}
   local getInfo = C_Map and C_Map.GetMapInfo
   local info = getInfo and getInfo(m)
-  if info and info.mapType ~= CONTINENT and C_Map.GetMapRectOnMap then
+  if info and info.mapType ~= CONTINENT and info.mapType ~= WORLD and C_Map.GetMapRectOnMap then
     local parent, hops = info.parentMapID, 0
     while parent and parent > 0 and hops < 6 do
       local p = getInfo(parent)
       if not p then break end
-      if p.mapType == CONTINENT then
+      if p.mapType == CONTINENT or p.mapType == WORLD then
         local x0, x1, y0, y1 = C_Map.GetMapRectOnMap(m, parent)
-        if x0 and x1 and y0 and y1 and x1 > x0 and y1 > y0 then r = { map = parent, x0 = x0, x1 = x1, y0 = y0, y1 = y1 } end
-        break
+        if x0 and x1 and y0 and y1 and x1 > x0 and y1 > y0 then
+          list[#list + 1] = { map = parent, x0 = x0, x1 = x1, y0 = y0, y1 = y1 }
+        end
       end
       parent, hops = p.parentMapID, hops + 1
     end
   end
-  rects[m] = r
-  return r or nil
+  rects[m] = list
+  return list
 end
-PN.ContinentRect = continentRect
+PN.BiggerMaps = biggerMaps
 
--- every zone's pins again on its continent
+-- every zone's pins again on its continent and the world map
 local function addContinents(set)
   local zoneMaps, isZone = {}, {}
   for m in pairs(set.byMap) do zoneMaps[#zoneMaps + 1] = m; isZone[m] = true end
   table.sort(zoneMaps)
   for _, m in ipairs(zoneMaps) do
-    local r = continentRect(m)
-    if r then
-      if not isZone[r.map] then set.continents[r.map] = true end   -- a continent with pins of its own counts as a zone
+    for _, r in ipairs(biggerMaps(m)) do
+      if not isZone[r.map] then set.continents[r.map] = true end   -- a big map with pins of its own counts as a zone
       local list = set.byMap[r.map]
       if not list then list = {}; set.byMap[r.map] = list end
       local w, h = r.x1 - r.x0, r.y1 - r.y0
       for _, p in ipairs(set.byMap[m]) do
-        list[#list + 1] = { e = p.e, x = r.x0 + p.x * w, y = r.y0 + p.y * h, dungeon = p.dungeon, zone = m, zx = p.x, zy = p.y }
-        p.e.here[r.map] = (p.e.here[r.map] or 0) + 1
+        if not p.zone then
+          list[#list + 1] = { e = p.e, x = r.x0 + p.x * w, y = r.y0 + p.y * h, dungeon = p.dungeon, zone = m, zx = p.x, zy = p.y }
+          p.e.here[r.map] = (p.e.here[r.map] or 0) + 1
+        end
       end
     end
   end

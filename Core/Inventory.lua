@@ -43,27 +43,72 @@ local function slotItem(bag, slot)
   end
 end
 
+-- The keyring is no place to look for things: keys there aren't "in the bank". It is container -2 on the classic
+-- clients, a container for keys (bag family 256), or a special (negative) container holding nothing but keys.
+local KEY_FAMILY = 256
+local KEY_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Key or 13
+local KEYRING = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or KEYRING_CONTAINER or -2
+
+local function keyFamily(bag)
+  local CC = C_Container
+  local f = (CC and CC.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
+  if not f then return false end
+  local _, family = f(bag)
+  return type(family) == "number" and U.Readable(family) and math.floor(family / KEY_FAMILY) % 2 == 1
+end
+
+local function isKey(id)
+  local _, _, _, _, _, classID = U.GetItemInfoInstant(id)
+  return classID == KEY_CLASS
+end
+
 -- also returns how many slots there were: 0 means the client hasn't loaded these containers (yet)
 local function readBags(bags)
   local out, slots = {}, 0
   for _, bag in ipairs(bags) do
-    local n = numSlots(bag)
-    slots = slots + n
-    for slot = 1, n do
-      local id, count = slotItem(bag, slot)
-      if type(id) == "number" and type(count) == "number" and U.Readable(id) and U.Readable(count) then
-        out[id] = (out[id] or 0) + count
+    if bag ~= KEYRING and bag ~= -2 and not keyFamily(bag) then
+      local n = numSlots(bag)
+      local got, items, keys = {}, 0, 0
+      for slot = 1, n do
+        local id, count = slotItem(bag, slot)
+        if type(id) == "number" and type(count) == "number" and U.Readable(id) and U.Readable(count) then
+          got[id] = (got[id] or 0) + count
+          items = items + 1
+          if isKey(id) then keys = keys + 1 end
+        end
+      end
+      local keyring = bag < -1 and items > 0 and keys == items
+      if not keyring then
+        slots = slots + n
+        for id, c in pairs(got) do out[id] = (out[id] or 0) + c end
       end
     end
   end
   return out, slots
 end
 
+-- what the keyring holds now (it is always readable, like the bags)
+local function readKeyring()
+  local out = {}
+  for slot = 1, numSlots(KEYRING) do
+    local id, count = slotItem(KEYRING, slot)
+    if type(id) == "number" and type(count) == "number" and U.Readable(id) and U.Readable(count) then
+      out[id] = (out[id] or 0) + count
+    end
+  end
+  return out
+end
+
 -- Container numbers come from the client (Enum.BagIndex) where it has them. Forever has a reagent bag at 5, so the
 -- bank's bags start after it; counting bank bags from NUM_BAG_SLOTS + 1 read the reagent bag as a bank bag.
 local BI = Enum and Enum.BagIndex
 
-local function addIf(list, id) if type(id) == "number" then list[#list + 1] = id end end
+-- each container once (the client's bank-bag and bank-tab numbers can be the same containers)
+local function addIf(list, id)
+  if type(id) ~= "number" then return end
+  for _, x in ipairs(list) do if x == id then return end end
+  list[#list + 1] = id
+end
 
 local function bagIDs()
   local list = {}
@@ -93,9 +138,10 @@ local function bankIDs()
 end
 INV.BagIDs, INV.BankIDs = bagIDs, bankIDs
 
--- bank copies saved before 0.7.0 may hold the reagent bag too: this character's is dropped (the next bank visit
--- saves it again); other characters' totals were right, only split wrongly between bags and bank
-local BANK_FORMAT = 2
+-- Bank copies saved before 0.7.0 may hold the reagent bag too: this character's is dropped (the next bank visit
+-- saves it again); other characters' totals were right, only split wrongly between bags and bank.
+-- Format 2 copies may hold the keyring's keys: what the keyring holds now comes off them once (format 3).
+local BANK_FORMAT = 3
 
 local function readMail()
   local out, soonest = {}, nil
@@ -161,9 +207,19 @@ ns.Listen("LOADED", function()
   local faction = UnitFactionGroup("player")
   me.faction = U.Readable(faction) and faction or me.faction
   INV.me = k
-  if me.bank and me.bankFormat ~= BANK_FORMAT then
+  if me.bank and (me.bankFormat or 0) < 2 then
     me.bank, me.bankTime = nil, nil
   end
+  -- format 2: take the keyring's keys out once the containers are loaded
+  local function dropKeyring()
+    if not (me.bank and me.bankFormat == 2) then return end
+    for id, n in pairs(readKeyring()) do
+      local left = (me.bank[id] or 0) - n
+      me.bank[id] = left > 0 and left or nil
+    end
+    me.bankFormat = BANK_FORMAT
+  end
+  ns.On("PLAYER_ENTERING_WORLD", dropKeyring)
 
   ns.On("PLAYER_ENTERING_WORLD", saveBags)
   ns.On("BAG_UPDATE_DELAYED", function()

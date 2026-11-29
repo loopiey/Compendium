@@ -2,11 +2,16 @@
 -- through its Database:SetPrice; TOF notes it there with the time, so several scans a day show the day's movement.
 -- On first use it also takes the daily history Auctionator already has.
 --
--- Kept in ns.db.prices:
+-- Each auction house is its own market: "Alliance", "Horde", and "Neutral" (Booty Bay, Gadgetzan, Everlook: the
+-- zone you stand in when the auction house opens says which). Auctionator itself keeps one history per faction and
+-- mixes the neutral houses into it; TOF keeps them apart.
+--
+-- Kept in ns.db.prices.markets[market]:
 --   today = { day, items = { [itemID] = "t,price,qty;..." } }   this day's samples as they come in (t: minutes)
 --   items = { [itemID] = packed }    older history, one compressed string per item, unpacked only when looked at:
 --     s = { t, price, qty, ... }     samples of the last RAW_DAYS days
 --     d = { day, low, high, qty, ... }  one entry per older day, up to KEEP days
+--   folded = the day every item was last folded
 -- A new day folds the previous days into the packed strings (spread over frames, see Core/Async.lua).
 local _, ns = ...
 
@@ -15,8 +20,14 @@ ns.Prices = PH
 
 PH.RAW_DAYS = 14
 PH.KEEP_DEFAULT = 90
+PH.MARKETS = { "Alliance", "Horde", "Neutral" }
+PH.LABEL = { Alliance = "Alliance AH", Horde = "Horde AH", Neutral = "Neutral AH" }
 local EPOCH = time({ year = 2020, month = 1, day = 1, hour = 0 })   -- Auctionator counts days from here too
 local SAME_SCAN = 60          -- seconds: a second write of one item within this is the same scan
+
+-- the zones whose only auction house is a neutral one: Stranglethorn (Booty Bay), Tanaris (Gadgetzan),
+-- Winterspring (Everlook)
+local NEUTRAL_ZONES = { [1434] = true, [1446] = true, [1452] = true }
 
 local E = C_EncodingUtil
 local METHOD = Enum and Enum.CompressionMethod and Enum.CompressionMethod.Deflate
@@ -28,13 +39,78 @@ PH.Day = dayOf
 function PH.Keep() return (ns.db and ns.db.priceKeep) or PH.KEEP_DEFAULT end
 function PH.Recording() return not (ns.db and ns.db.pricesOff) end
 
-local function store()
+-- this character's faction's market
+local function faction()
+  local f = UnitFactionGroup and UnitFactionGroup("player")
+  return (f == "Alliance" or f == "Horde") and f or "Alliance"
+end
+PH.Faction = faction
+
+-- The market of the auction house here: neutral in the neutral towns' zones, else your faction's.
+local function marketHere()
+  local m = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local hops = 0
+  while m and hops < 4 do
+    if NEUTRAL_ZONES[m] then return "Neutral" end
+    local info = C_Map.GetMapInfo and C_Map.GetMapInfo(m)
+    m, hops = info and info.parentMapID, hops + 1
+  end
+  return faction()
+end
+PH.MarketHere = marketHere
+
+local atAH            -- the market of the auction house that is open, else nil
+
+local function root()
   ns.db.prices = ns.db.prices or {}
   local p = ns.db.prices
-  p.items = p.items or {}
-  p.today = p.today or { day = dayOf(), items = {} }
+  p.markets = p.markets or {}
+  -- before markets (0.8.0): one history, recorded by this account's characters at their faction's house
+  if p.items or p.today then
+    local f = faction()
+    local m = p.markets[f] or {}
+    m.items, m.today, m.folded = p.items or m.items, p.today or m.today, p.folded or m.folded
+    p.markets[f] = m
+    p.items, p.today, p.folded = nil, nil, nil
+    if p.imported == true then p.imported = { [f] = true } end
+  end
+  if type(p.imported) ~= "table" then p.imported = {} end
   return p
 end
+
+local function market(key)
+  local p = root()
+  local m = p.markets[key]
+  if not m then m = {}; p.markets[key] = m end
+  m.items = m.items or {}
+  m.today = m.today or { day = dayOf(), items = {} }
+  return m
+end
+
+-- markets with prices, in a fixed order
+function PH.Markets()
+  local p = ns.db and ns.db.prices
+  local out = {}
+  if not p then return out end
+  if p.items or p.today then root() end
+  for _, key in ipairs(PH.MARKETS) do
+    local m = p.markets and p.markets[key]
+    if m and (next(m.items or {}) or (m.today and next(m.today.items or {}))) then out[#out + 1] = key end
+  end
+  return out
+end
+
+-- the market the Prices tab and item pages show: the one picked, else yours, else any with prices
+function PH.View()
+  local list = PH.Markets()
+  local want = ns.db and ns.db.priceMarket
+  local mine = atAH or faction()
+  for _, key in ipairs(list) do if key == want then return key end end
+  for _, key in ipairs(list) do if key == mine then return key end end
+  return list[1] or mine
+end
+
+function PH.SetView(key) ns.db.priceMarket = key end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Packing
@@ -77,27 +153,27 @@ local fold        -- defined below
 
 local stamp = 0          -- goes up with every price kept: the summaries cache knows it is stale
 
-local function record(dbKey, price, available)
-  local p = store()
+local function record(key, dbKey, price, available)
+  local m = market(key)
   local today = dayOf()
-  if p.today.day ~= today then fold() end
+  if m.today.day ~= today then fold(key) end
   local id, now = tonumber(dbKey), minutes()
   local q = (type(available) == "number" and available > 0) and math.floor(available) or 0
   local entry = ("%d,%d,%d;"):format(now, math.floor(price), q)
-  local cur = p.today.items[id]
+  local cur = m.today.items[id]
   if cur then
     -- the same scan writing the item again (another stack size): keep the lowest
     local lt, lp = cur:match("(%d+),(%d+),%d+;$")
     if lt and now - tonumber(lt) <= SAME_SCAN / 60 then
       if math.floor(price) < tonumber(lp) then
-        p.today.items[id] = cur:gsub("%d+,%d+,%d+;$", entry)
+        m.today.items[id] = cur:gsub("%d+,%d+,%d+;$", entry)
         return id
       end
       return nil
     end
-    p.today.items[id] = cur .. entry
+    m.today.items[id] = cur .. entry
   else
-    p.today.items[id] = entry
+    m.today.items[id] = entry
   end
   return id
 end
@@ -105,16 +181,17 @@ end
 local function onSetPrice(_, dbKey, price, available)
   if not PH.Recording() or type(dbKey) ~= "string" or not dbKey:find("^%d+$") then return end
   if type(price) ~= "number" or price <= 0 then return end
-  local id = record(dbKey, price, available)
+  local key = atAH or faction()
+  local id = record(key, dbKey, price, available)
   if id then
     stamp = stamp + 1
-    ns.Fire("PRICE_RECORDED", id)   -- an open page of this item draws its chart again
+    ns.Fire("PRICE_RECORDED", id, key)   -- an open page of this item draws its chart again
   end
 end
 
 -- one item: add the finished days' samples, turn samples older than RAW_DAYS into daily entries, drop old days
-local function foldItem(p, id, todayStr, today)
-  local t = unpackItem(p.items[id])
+local function foldItem(m, id, todayStr, today)
+  local t = unpackItem(m.items[id])
   if todayStr then parseToday(todayStr, t.s) end
   local rawFrom, keepFrom = today - PH.RAW_DAYS, today - PH.Keep()
   local s, byDay = {}, {}
@@ -139,50 +216,53 @@ local function foldItem(p, id, todayStr, today)
   table.sort(days, function(a, b) return a[1] < b[1] end)
   local flat = {}
   for _, e in ipairs(days) do flat[#flat + 1], flat[#flat + 2], flat[#flat + 3], flat[#flat + 4] = e[1], e[2], e[3], e[4] end
-  if #s == 0 and #flat == 0 then p.items[id] = nil return end
-  p.items[id] = pack({ s = s, d = flat })
+  if #s == 0 and #flat == 0 then m.items[id] = nil return end
+  m.items[id] = pack({ s = s, d = flat })
 end
 
--- a new day: yesterday's samples go into the packed history; once a day, spread over frames
-fold = function()
-  local p = store()
+-- a new day: yesterday's samples go into the packed history; once a day per market, spread over frames
+fold = function(key)
+  local m = market(key)
   local today = dayOf()
-  local old = p.today
-  p.today = { day = today, items = {} }
-  local lastFull = p.folded or 0
+  local old = m.today
+  m.today = { day = today, items = {} }
+  local lastFull = m.folded or 0
   if not next(old.items) and lastFull == today then return end
-  ns.Async.Start("prices-fold-" .. old.day, function()   -- one job per finished day: none can swallow another
+  ns.Async.Start("prices-fold-" .. key .. "-" .. old.day, function()   -- one job per market and day
     local n = 0
     for id, str in pairs(old.items) do
-      foldItem(p, id, str, today)
+      foldItem(m, id, str, today)
       n = n + 1
       if n % 25 == 0 then ns.Async.Check() end
     end
     -- every item once a day, so old days leave even for items no longer on sale
     if lastFull < today then
       local ids = {}
-      for id in pairs(p.items) do if not old.items[id] then ids[#ids + 1] = id end end
+      for id in pairs(m.items) do if not old.items[id] then ids[#ids + 1] = id end end
       for i, id in ipairs(ids) do
-        foldItem(p, id, nil, today)
+        foldItem(m, id, nil, today)
         if i % 25 == 0 then ns.Async.Check() end
       end
-      p.folded = today
+      m.folded = today
     end
   end)
 end
 
--- Auctionator's own daily history (low, high, on sale), taken once per item that TOF has nothing for yet
+-- Auctionator's own daily history (low, high, on sale) for this faction's house, taken once per item that TOF has
+-- nothing for yet
 local function importAuctionator()
   local db = Auctionator and Auctionator.Database and Auctionator.Database.db
-  local p = store()
-  if type(db) ~= "table" or p.imported then return end
+  local p = root()
+  local key = faction()
+  if type(db) ~= "table" or p.imported[key] then return end
+  local m = market(key)
   local today = dayOf()
-  ns.Async.Start("prices-import", function()
+  ns.Async.Start("prices-import-" .. key, function()
     local n = 0
-    for key, e in pairs(db) do
-      if type(key) == "string" and key:find("^%d+$") and type(e) == "table" and type(e.l) == "table" then
-        local id = tonumber(key)
-        if not p.items[id] then
+    for dbKey, e in pairs(db) do
+      if type(dbKey) == "string" and dbKey:find("^%d+$") and type(e) == "table" and type(e.l) == "table" then
+        local id = tonumber(dbKey)
+        if not m.items[id] then
           local flat = {}
           for d, low in pairs(e.l) do
             d = tonumber(d)
@@ -196,14 +276,14 @@ local function importAuctionator()
             table.sort(flat, function(a, b) return a[1] < b[1] end)
             local d = {}
             for _, x in ipairs(flat) do d[#d + 1], d[#d + 2], d[#d + 3], d[#d + 4] = x[1], x[2], x[3], x[4] end
-            p.items[id] = pack({ s = {}, d = d })
+            m.items[id] = pack({ s = {}, d = d })
           end
         end
       end
       n = n + 1
       if n % 50 == 0 then ns.Async.Check() end
     end
-    p.imported = true
+    p.imported[key] = true
   end)
 end
 
@@ -214,24 +294,35 @@ local function hook()
   if type(db) ~= "table" or type(db.SetPrice) ~= "function" then return end
   hooked = true
   hooksecurefunc(db, "SetPrice", onSetPrice)
-  local p = store()
-  if p.today.day ~= dayOf() then fold() end
+  local today = dayOf()
+  for key, m in pairs(root().markets) do
+    if m.today and m.today.day ~= today then fold(key) end
+  end
   importAuctionator()
 end
 
 ns.Listen("LOADED", function()
   hook()
   ns.On("PLAYER_LOGIN", hook)   -- Auctionator makes its database while loading; it may come after us
+  ns.On("AUCTION_HOUSE_SHOW", function() atAH = marketHere() end)
+  ns.On("AUCTION_HOUSE_CLOSED", function() atAH = nil end)
 end)
 
 ---------------------------------------------------------------------------------------------------------------------
--- Reading
+-- Reading (market: nil for the one shown, PH.View())
 ---------------------------------------------------------------------------------------------------------------------
--- { samples = { {t (unix), price, qty}, ... } oldest first, days = { {day, low, high, qty}, ... } } or nil
-function PH.History(id)
+local function marketFor(key)
   local p = ns.db and ns.db.prices
   if not p then return nil end
-  local packed, todayStr = p.items and p.items[id], p.today and p.today.items[id]
+  if p.items or p.today then root() end
+  return p.markets and p.markets[key or PH.View()]
+end
+
+-- { samples = { {t (unix), price, qty}, ... } oldest first, days = { {day, low, high, qty}, ... } } or nil
+function PH.History(id, key)
+  local m = marketFor(key)
+  if not m then return nil end
+  local packed, todayStr = m.items and m.items[id], m.today and m.today.items and m.today.items[id]
   if not packed and not todayStr then return nil end
   local t = unpackItem(packed)
   if todayStr then parseToday(todayStr, t.s) end
@@ -241,9 +332,19 @@ function PH.History(id)
   return out
 end
 
+-- markets that have a price for this item
+function PH.MarketsFor(id)
+  local out = {}
+  for _, key in ipairs(PH.Markets()) do
+    local m = marketFor(key)
+    if m and ((m.items and m.items[id]) or (m.today and m.today.items and m.today.items[id])) then out[#out + 1] = key end
+  end
+  return out
+end
+
 -- now (latest price), its time, avg7 (mean of each day's low over the last 7 days), low30, high30, first day seen
-function PH.Summary(id)
-  local h = PH.History(id)
+function PH.Summary(id, key)
+  local h = PH.History(id, key)
   if not h then return nil end
   local perDay = {}
   for _, d in ipairs(h.days) do perDay[d[1]] = { d[2], d[3] } end
@@ -276,8 +377,8 @@ end
 
 -- One entry per day with a price, oldest first: { day, low, high, qty, scans }. Days from the last RAW_DAYS come
 -- from every scan (scans = how many); older ones were kept as one entry (scans = nil).
-function PH.Daily(id)
-  local h = PH.History(id)
+function PH.Daily(id, key)
+  local h = PH.History(id, key)
   if not h then return nil end
   local by, list = {}, {}
   for _, d in ipairs(h.days) do
@@ -304,41 +405,58 @@ end
 -- the time a day starts (for dates on the chart)
 function PH.DayTime(day) return EPOCH + day * 86400 end
 
--- Every item's summary, for the Prices tab. Reading thousands of histories at once would hitch, so it is read in
--- slices (ns.Async) the first time it is asked for, and again after new prices came in.
+-- Every item's summary in a market, for the Prices tab. Reading thousands of histories at once would hitch, so it is
+-- read in slices (ns.Async) the first time it is asked for, and again after new prices came in.
 -- Returns the summaries (nil before the first read) and whether they are up to date.
-local summaries, summaryStamp = nil, -1
-function PH.Summaries() return summaries, summaryStamp == stamp end
+local summaries, summaryStamp = {}, {}
+function PH.Summaries(key)
+  key = key or PH.View()
+  return summaries[key], summaryStamp[key] == stamp
+end
 
-function PH.LoadSummaries(onDone)
-  ns.Async.Start("prices-summaries", function()
-    local p = ns.db and ns.db.prices
+function PH.LoadSummaries(onDone, key)
+  key = key or PH.View()
+  ns.Async.Start("prices-summaries-" .. key, function()
+    local m = marketFor(key)
     local want = stamp
     local ids, seen = {}, {}
-    for id in pairs(p and p.items or {}) do ids[#ids + 1] = id; seen[id] = true end
-    for id in pairs(p and p.today and p.today.items or {}) do
+    for id in pairs(m and m.items or {}) do ids[#ids + 1] = id; seen[id] = true end
+    for id in pairs(m and m.today and m.today.items or {}) do
       if not seen[id] then ids[#ids + 1] = id end
     end
     local out = {}
     for i, id in ipairs(ids) do
-      out[id] = PH.Summary(id)
+      out[id] = PH.Summary(id, key)
       if i % 25 == 0 then ns.Async.Check() end
     end
-    summaries, summaryStamp = out, want
+    summaries[key], summaryStamp[key] = out, want
   end, onDone)
 end
 
--- items, samples today, characters of storage (about the bytes it adds to the saved file)
+-- items (any market), samples today, characters of storage (about the bytes it adds to the saved file)
 function PH.Status()
   local p = ns.db and ns.db.prices
-  if not p then return { items = 0, today = 0, bytes = 0 } end
-  local items, bytes, today = 0, 0, 0
-  for _, v in pairs(p.items or {}) do items = items + 1; bytes = bytes + (type(v) == "string" and #v or 200) end
-  for id, v in pairs(p.today and p.today.items or {}) do
-    today = today + 1; bytes = bytes + #v
-    if not (p.items and p.items[id]) then items = items + 1 end   -- seen only today so far
+  local out = { items = 0, today = 0, bytes = 0, hooked = hooked, markets = {} }
+  if not p then return out end
+  if p.items or p.today then root() end
+  local seen = {}
+  for key, m in pairs(p.markets or {}) do
+    local n = 0
+    for id, v in pairs(m.items or {}) do
+      n = n + 1
+      out.bytes = out.bytes + (type(v) == "string" and #v or 200)
+      if not seen[id] then seen[id] = true; out.items = out.items + 1 end
+    end
+    for id, v in pairs(m.today and m.today.items or {}) do
+      out.today = out.today + 1
+      out.bytes = out.bytes + #v
+      if not (m.items and m.items[id]) then n = n + 1 end
+      if not seen[id] then seen[id] = true; out.items = out.items + 1 end
+    end
+    if n > 0 then out.markets[key] = n end
   end
-  return { items = items, today = today, bytes = bytes, hooked = hooked }
+  return out
 end
 
 PH._onSetPrice, PH._fold, PH._hook = onSetPrice, fold, hook   -- for the test harness
+PH._SetAH = function(key) atAH = key end

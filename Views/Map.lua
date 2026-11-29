@@ -12,7 +12,7 @@ ns.Map = M
 local TEMPLATE = "TomeOfForeverMapPinTemplate"
 local TEX = ns.PATH .. "Media\\Pins\\"
 local PIN_SIZE = 18
-local DOT = 0.6          -- Media/Pins/circle: the dot with its outline fills this much of the texture; a halo the rest
+local DOT = 0.41         -- Media/Pins/circle: the dot with its outline fills this much of the texture; halo.tga the rest
 
 local set            -- what is shown: a ns.Pins set, or nil
 local provider       -- added to the world map the first time something is shown
@@ -53,6 +53,9 @@ function Pin:OnLoad()
   self.glow:SetSize(PIN_SIZE * 2, PIN_SIZE * 2)
   self.glow:SetTexture(TEX .. "glow")
   self.glow:Hide()
+  self.halo = self:CreateTexture(nil, "BORDER")   -- a light disk behind a dot, not tinted
+  self.halo:SetAllPoints()
+  self.halo:SetTexture(TEX .. "halo")
   self.tex = self:CreateTexture(nil, "ARTWORK")
   self.tex:SetAllPoints()
 end
@@ -75,6 +78,7 @@ function Pin:OnAcquired(p)
   self.restAlpha = PN.Alpha() * (area and 0.55 or 1)
   self:SetAlpha(self.restAlpha)
   self.tex:SetTexture(TEX .. (area and "area" or t.shape))
+  self.halo:SetShown(not area and t.shape == "circle")
   self.tex:SetVertexColor(c[1], c[2], c[3])
   self.glow:SetVertexColor(c[1], c[2], c[3], 0.9)
   self.glow:Hide()

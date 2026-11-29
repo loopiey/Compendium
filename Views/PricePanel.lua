@@ -39,6 +39,16 @@ function PP.Create(parent)
   local hint = T.Text(bar, "regular", 11.5, C.dim)
   hint:SetPoint("LEFT", title, "RIGHT", 10, 0)
 
+  -- which auction house, when there are prices from more than one (Alliance, Horde, Neutral)
+  local mchips = {}
+  for i, key in ipairs(ns.Prices.MARKETS) do
+    local chip = K.Chip(bar, ns.Prices.LABEL[key])
+    chip:SetHeight(22)
+    chip.market = key
+    chip:Hide()
+    mchips[i] = chip
+  end
+
   local chips = {}
   local last
   for i = #RANGES, 1, -1 do
@@ -134,7 +144,7 @@ function PP.Create(parent)
     return h
   end
 
-  local item, sum, daily
+  local item, sum, daily, shownMarket
 
   local function draw()
     hideAll()
@@ -232,6 +242,30 @@ function PP.Create(parent)
     end
   end
 
+  -- the market chips after the title; the hint after them
+  local function placeMarkets(forItem)
+    local all = ns.Prices.Markets()
+    local last
+    for _, chip in ipairs(mchips) do
+      local has = false
+      for _, k in ipairs(all) do if k == chip.market then has = true end end
+      if has and #all > 1 then
+        local here = false
+        for _, k in ipairs(forItem) do if k == chip.market then here = true end end
+        chip:ClearAllPoints()
+        if last then chip:SetPoint("LEFT", last, "RIGHT", 6, 0) else chip:SetPoint("LEFT", title, "RIGHT", 12, 0) end
+        chip:SetActive(chip.market == shownMarket)
+        chip:SetEnabled(here)
+        chip:Show()
+        last = chip
+      else
+        chip:Hide()
+      end
+    end
+    hint:ClearAllPoints()
+    hint:SetPoint("LEFT", last or title, "RIGHT", 10, 0)
+  end
+
   local function paint()
     local fold = folded()
     foldR:SetShown(fold)
@@ -270,6 +304,13 @@ function PP.Create(parent)
       paint()
     end)
   end
+  for _, chip in ipairs(mchips) do
+    chip:SetScript("OnClick", function(self)
+      ns.Prices.SetView(self.market)
+      f:Refresh()
+      ns.Fire("PRICE_MARKET_CHANGED")
+    end)
+  end
   bar:SetScript("OnClick", function()
     ns.db.priceFolded = not folded() or nil
     paint()
@@ -282,21 +323,28 @@ function PP.Create(parent)
   end)
   chart:SetScript("OnSizeChanged", function() if f:IsShown() then draw() end end)
 
-  -- Show the panel for an item (nil: hide it). Returns whether it is shown.
+  -- Show the panel for an item (nil: hide it). Returns whether it is shown. The market shown is the one picked
+  -- (Prices.View) when the item has prices there, else the first that has.
   function f:SetItem(id)
-    item, sum, daily = id, nil, nil
-    if id and Auctionator then
-      sum = ns.Prices.Summary(id)
-      if sum and sum.now then daily = ns.Prices.Daily(id) end
+    item, sum, daily, shownMarket = id, nil, nil, nil
+    local markets = (id and Auctionator) and ns.Prices.MarketsFor(id) or {}
+    local view = ns.Prices.View()
+    for _, k in ipairs(markets) do if k == view then shownMarket = k end end
+    shownMarket = shownMarket or markets[1]
+    if shownMarket then
+      sum = ns.Prices.Summary(id, shownMarket)
+      if sum and sum.now then daily = ns.Prices.Daily(id, shownMarket) end
     end
     if not daily then
       self:Hide()
       return false
     end
     self:Show()
+    placeMarkets(markets)
     paint()
     return true
   end
+  function f:Market() return shownMarket end
 
   function f:Item() return daily and item or nil end
   function f:Refresh() return self:SetItem(item) end

@@ -46,6 +46,7 @@ local function build()
   -- Bank: bags, bank and mail of every character, as last seen (a page of its own, built on first open)
   local plannerView, bankView, settingsView, pricesView
   win.tabs.onSelect = function(key)
+    win.welcome:Hide()
     local planner, bank, settings, prices = key == "planner", key == "bank", key == "settings", key == "prices"
     if planner and not plannerView then
       plannerView = ns.PlannerView.Create(win.body, win)
@@ -95,9 +96,43 @@ local function build()
     ns.char.tab = key
     if win:IsShown() then relayoutNextFrame() end   -- a view built just now (Bank, Planner) was laid out at 0 wide
   end
+  -- the start page: cards that lead to the tabs; the book in the title bar shows it again
+  win.welcome = ns.Welcome.Create(win.body, function(tab, spec)
+    win.tabs:Select(tab)
+    if spec.title == "Map" or tab == "search" then win.search:Focus() end
+  end)
+  win.welcome:SetAllPoints(win.body)
+  function win.ShowWelcome()
+    for _, v in ipairs({ win.search, win.detail, plannerView, bankView, pricesView, settingsView }) do v:Hide() end
+    if plannerView then plannerView.gold:Hide() end
+    if ns.SharePopup then ns.SharePopup.Hide() end
+    if ns.GoalPopup then ns.GoalPopup.Hide() end
+    win.tabs:Clear()
+    win.welcome:Show()
+  end
+  if win.icon then
+    local book = CreateFrame("Button", nil, win.head)
+    book:SetAllPoints(win.icon)
+    book:SetScript("OnClick", function() win.ShowWelcome() end)
+    book:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+      GameTooltip:SetText("Start page", 1, 1, 1)
+      GameTooltip:Show()
+    end)
+    book:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+  end
+
+  -- where you left off: the tab, and the page the Search tab showed
   local tab = ns.char.tab
   local TABS = { planner = true, bank = true, prices = true, settings = true }
   win.tabs:Select(TABS[tab] and tab or "search")
+  local last = ns.char.lastPage
+  if type(last) == "table" and last.kind and last.id then win.detail:ShowPage(last.kind, last.id) end
+  -- the first time on this account: the start page
+  if not ns.db.welcomed then
+    ns.db.welcomed = true
+    win.ShowWelcome()
+  end
 
   win:SetScript("OnShow", function()
     ns.Index.Build()
@@ -120,6 +155,18 @@ local function ready()
 end
 
 function UI.Window() return win end
+
+-- the page the Search tab shows is kept for the next session
+local PAGE_KINDS = { item = true, npc = true, object = true, quest = true }
+ns.Listen("PAGE_CHANGED", function(kind, id)
+  if PAGE_KINDS[kind] and ns.char then ns.char.lastPage = { kind = kind, id = id } end
+end)
+
+function UI.ShowWelcome()
+  if not ready() then return end
+  win:Show()
+  win.ShowWelcome()
+end
 
 function UI.Toggle()
   if not ready() then return end

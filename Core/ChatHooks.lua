@@ -10,10 +10,27 @@ local MOD_DOWN = {
   CTRL = IsControlKeyDown,
 }
 
+-- Was the click in a chat window? SetItemRef also runs for clicks elsewhere: some bag addons call it when you
+-- shift-click an item in your bags, and that must not open TOF. Chat windows are scrolling message frames.
+local function fromChat()
+  local foci
+  if GetMouseFoci then foci = GetMouseFoci() elseif GetMouseFocus then foci = { GetMouseFocus() } end
+  if type(foci) ~= "table" then return true end   -- can't tell: allow it
+  for _, region in ipairs(foci) do
+    local f, hops = region, 0
+    while f and hops < 8 do
+      if f.IsObjectType and f:IsObjectType("ScrollingMessageFrame") then return true end
+      f, hops = f.GetParent and f:GetParent(), hops + 1
+    end
+  end
+  return false
+end
+
 local function onItemRef(link)
   if ns.disabled or type(link) ~= "string" or not U.Readable(link) then return end
   local down = MOD_DOWN[ns.db and ns.db.openModifier or "SHIFT"]
   if not down or not down() then return end
+  if not fromChat() then return end
   -- Shift-click with the chat box open puts the link in chat: Blizzard did that, leave it be.
   if ns.db.openModifier == "SHIFT" and U.ActiveChatBox() then return end
   local kind, id = link:match("^(%a+):(%d+)")
