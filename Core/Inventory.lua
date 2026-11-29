@@ -194,12 +194,21 @@ local function saveMail()
   fire()
 end
 
-ns.Listen("LOADED", function()
-  local name, realm = UnitName("player"), GetRealmName and GetRealmName()
-  if not U.Readable(name) or not U.Readable(realm) then return end
+-- Who this character is: its full name (on WoW Forever, first name and surname: several characters share a first
+-- name). Run at load and again at login, in case the surname wasn't there yet at load.
+local madeThisSession      -- a key this session created, dropped if a better name turns up before it holds anything
+local function identify()
+  local name, first = U.PlayerName()
+  local realm = GetRealmName and GetRealmName()
+  if not name or not U.Readable(realm) then return end
   local all = store()
   local k = key(name, realm)
-  all[k] = all[k] or {}
+  if INV.me == k then return end
+  if madeThisSession and INV.me and not (me.bags or me.bank or me.mail) then all[INV.me] = nil end
+  -- before 0.8.0 every Forever character with this first name shared one record: mixed up, it can't be split
+  local old = key(first, realm)
+  if name ~= first and all[old] and all[old].name == first then all[old] = nil end
+  if not all[k] then all[k], madeThisSession = {}, true end
   me = all[k]
   me.name, me.realm = name, realm
   local _, class = UnitClass("player")
@@ -210,9 +219,14 @@ ns.Listen("LOADED", function()
   if me.bank and (me.bankFormat or 0) < 2 then
     me.bank, me.bankTime = nil, nil
   end
+end
+
+ns.Listen("LOADED", function()
+  identify()
+  ns.On("PLAYER_LOGIN", identify)
   -- format 2: take the keyring's keys out once the containers are loaded
   local function dropKeyring()
-    if not (me.bank and me.bankFormat == 2) then return end
+    if not (me and me.bank and me.bankFormat == 2) then return end
     for id, n in pairs(readKeyring()) do
       local left = (me.bank[id] or 0) - n
       me.bank[id] = left > 0 and left or nil

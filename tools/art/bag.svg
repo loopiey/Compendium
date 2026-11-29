@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tome of Forever: the vendor bag (list icons and map pins).
+  Two layers: "bag" and "rope". In the game each is one color (bag #4f8ff7, rope #dba85c) with a dark outline
+  (#0e0c0c); change shapes and colors freely. Keep the 256 x 256 box: the game shows it at 14 to 30 pixels, so
+  shapes thinner than about 12 units here disappear in the game.
+  The outline is the same shapes again, drawn under the fill with a thick stroke.
+-->
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="256" height="256" viewBox="0 0 256 256">
+  <g id="bag" inkscape:groupmode="layer" inkscape:label="bag">
+    <g id="bag-outline" fill="none" stroke="#0e0c0c" stroke-width="40" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="128" cy="165.12" rx="84.48" ry="72.96"/>
+      <polygon points="97.28,69.12 158.72,69.12 148.48,107.52 107.52,107.52"/>
+      <polygon points="66.56,20.48 107.52,51.2 128,30.72 148.48,51.2 189.44,20.48 168.96,74.24 87.04,74.24"/>
+    </g>
+    <g id="bag-fill" fill="#4f8ff7">
+      <ellipse cx="128" cy="165.12" rx="84.48" ry="72.96"/>
+      <polygon points="97.28,69.12 158.72,69.12 148.48,107.52 107.52,107.52"/>
+      <polygon points="66.56,20.48 107.52,51.2 128,30.72 148.48,51.2 189.44,20.48 168.96,74.24 87.04,74.24"/>
+    </g>
+  </g>
+  <g id="rope" inkscape:groupmode="layer" inkscape:label="rope">
+    <g id="rope-outline" fill="none" stroke="#0e0c0c" stroke-width="40" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="81.92" y="66.56" width="92.16" height="23.04" rx="8.96"/>
+      <line x1="120.32" y1="84.48" x2="104.96" y2="128" stroke-width="51.52"/>
+      <line x1="135.68" y1="84.48" x2="151.04" y2="120.32" stroke-width="51.52"/>
+    </g>
+    <g id="rope-fill" fill="#dba85c" stroke="#dba85c" stroke-linecap="round">
+      <rect x="81.92" y="66.56" width="92.16" height="23.04" rx="8.96" stroke="none"/>
+      <line x1="120.32" y1="84.48" x2="104.96" y2="128" stroke-width="11.52"/>
+      <line x1="135.68" y1="84.48" x2="151.04" y2="120.32" stroke-width="11.52"/>
+    </g>
+  </g>
+</svg>

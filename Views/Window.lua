@@ -27,11 +27,13 @@ local function build()
     title = ns.NAME, icon = ns.PATH .. "Media\\Icon", width = 1040, height = 660, minWidth = 820, minHeight = 480, save = ns.db.window,
   })
 
-  win.tabs:Add("search", "Search")
-  win.tabs:Add("planner", "Planner")
-  win.tabs:Add("bank", "Bank")
-  win.tabs:Add("prices", "Prices")
-  win.tabs:Add("settings", "Settings")
+  local I = ns.ICONS
+  win.tabs:Add("welcome", "Welcome", I.welcome)
+  win.tabs:Add("search", "Search", I.search)
+  win.tabs:Add("planner", "Planner", I.planner)
+  win.tabs:Add("bank", "Bank", I.bank)
+  win.tabs:Add("prices", "Prices", I.prices)
+  win.tabs:Add("settings", "Settings", I.settings)
 
   win.search = ns.SearchView.Create(win.body)
   win.search:SetPoint("TOPLEFT")
@@ -46,7 +48,7 @@ local function build()
   -- Bank: bags, bank and mail of every character, as last seen (a page of its own, built on first open)
   local plannerView, bankView, settingsView, pricesView
   win.tabs.onSelect = function(key)
-    win.welcome:Hide()
+    win.welcome:SetShown(key == "welcome")
     local planner, bank, settings, prices = key == "planner", key == "bank", key == "settings", key == "prices"
     if planner and not plannerView then
       plannerView = ns.PlannerView.Create(win.body, win)
@@ -102,14 +104,7 @@ local function build()
     if spec.title == "Map" or tab == "search" then win.search:Focus() end
   end)
   win.welcome:SetAllPoints(win.body)
-  function win.ShowWelcome()
-    for _, v in ipairs({ win.search, win.detail, plannerView, bankView, pricesView, settingsView }) do v:Hide() end
-    if plannerView then plannerView.gold:Hide() end
-    if ns.SharePopup then ns.SharePopup.Hide() end
-    if ns.GoalPopup then ns.GoalPopup.Hide() end
-    win.tabs:Clear()
-    win.welcome:Show()
-  end
+  function win.ShowWelcome() win.tabs:Select("welcome") end
   if win.icon then
     local book = CreateFrame("Button", nil, win.head)
     book:SetAllPoints(win.icon)
@@ -124,7 +119,7 @@ local function build()
 
   -- where you left off: the tab, and the page the Search tab showed
   local tab = ns.char.tab
-  local TABS = { planner = true, bank = true, prices = true, settings = true }
+  local TABS = { welcome = true, planner = true, bank = true, prices = true, settings = true }
   win.tabs:Select(TABS[tab] and tab or "search")
   local last = ns.char.lastPage
   if type(last) == "table" and last.kind and last.id then win.detail:ShowPage(last.kind, last.id) end

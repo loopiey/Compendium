@@ -423,11 +423,15 @@ local function updateRow(row, it, view)
       T.SetColor(row.cols.name, C.text)
       if not q then U.WhenItemLoaded(it.id, function() view:QueueRefresh() end) end
     elseif it.kind == "zone" then
-      row.iconBox:SetShape("square", C.iconEdge)
+      if it.icon then row.iconBox:SetTexture(it.icon) else row.iconBox:SetShape("square", C.iconEdge) end
       row.cols.name:SetText(name)
       T.SetColor(row.cols.name, C.muted)
     elseif it.kind == "recipe" then
-      row.iconBox:SetShape("square", C.accentDim)
+      if it.icon then row.iconBox:SetTexture(it.icon) else row.iconBox:SetShape("square", C.accentDim) end
+      row.cols.name:SetText(name)
+      T.SetColor(row.cols.name, C.text)
+    elseif it.icon then
+      row.iconBox:SetTexture(it.icon)
       row.cols.name:SetText(name)
       T.SetColor(row.cols.name, C.text)
     else
@@ -437,7 +441,8 @@ local function updateRow(row, it, view)
     end
     row.cols.detail:SetText(it.detail or "")
     row.cols.num:SetText(it.num or "")
-    row.tagBox:Set(it.tag, it.tagGold or it.tag == "Vendor" or it.tag == "Drop")
+    local tagColor, tagIcon = P.TagStyle(it.tag)
+    row.tagBox:Set(it.tag, it.tagGold or it.tag == "Vendor" or it.tag == "Drop", tagColor, tagIcon)
   end
 end
 

@@ -1,4 +1,4 @@
--- The start page: shown the first time the window opens on this account, and again from the book in the title bar.
+-- The start page (the Welcome tab): shown the first time the window opens on this account.
 -- What TOF does, as cards that lead to its tabs.
 local _, ns = ...
 
@@ -8,17 +8,17 @@ local W = {}
 ns.Welcome = W
 
 local CARDS = {
-  { tab = "search", icon = "Interface\\Icons\\INV_Misc_Spyglass_02", title = "Search",
+  { tab = "search", icon = ns.ICONS.search, title = "Search",
     text = "Any item, NPC, object or quest: who drops it and how often, who sells it, what it is made from." },
-  { tab = "planner", icon = "Interface\\Icons\\INV_Misc_Note_01", title = "Planner",
+  { tab = "planner", icon = ns.ICONS.planner, title = "Planner",
     text = "Everything you want to make as one shopping list: craft it, buy it or farm it." },
-  { tab = "bank", icon = "Interface\\Icons\\INV_Misc_Bag_08", title = "Bank",
+  { tab = "bank", icon = ns.ICONS.bank, title = "Bank",
     text = "Bags, bank and mail of every character, from anywhere." },
-  { tab = "prices", icon = "Interface\\Icons\\INV_Misc_Coin_01", title = "Prices",
+  { tab = "prices", icon = ns.ICONS.prices, title = "Prices",
     text = "Every Auctionator scan, kept. Each item's price against its average." },
-  { tab = "search", icon = "Interface\\Icons\\INV_Misc_Map_01", title = "Map",
+  { tab = "search", icon = ns.ICONS.map, title = "Map",
     text = "Show on map on any page: where it drops, who sells it, where a quest starts." },
-  { tab = "settings", icon = "Interface\\Icons\\Trade_Engineering", title = "Settings",
+  { tab = "settings", icon = ns.ICONS.settings, title = "Settings",
     text = "Map pins, chat links, guild sharing, AH prices, keys." },
 }
 

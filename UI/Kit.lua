@@ -217,14 +217,28 @@ function K.Tabs(parent)
   bar:SetHeight(28)
   bar.tabs, bar.order = {}, {}
 
-  function bar:Add(key, label)
+  -- the width a tab needs: its label, and its icon when it has one
+  local function tabWidth(b)
+    return math.ceil(b.label:GetUnboundedStringWidth() + 24 + (b.icon and 22 or 0))
+  end
+
+  function bar:Add(key, label, icon)
     local b = CreateFrame("Button", nil, self)
     b:SetHeight(28)
     b.bg = T.Fill(b, C.tabOn)
     b.label = T.Text(b, "medium", 13, C.muted)
-    b.label:SetPoint("CENTER")
+    if icon then
+      b.icon = b:CreateTexture(nil, "ARTWORK")
+      b.icon:SetSize(16, 16)
+      b.icon:SetPoint("LEFT", 12, 0)
+      b.icon:SetTexture(icon)
+      b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+      b.label:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+    else
+      b.label:SetPoint("CENTER")
+    end
     b.label:SetText(label)
-    b:SetWidth(math.ceil(b.label:GetUnboundedStringWidth() + 24))
+    b:SetWidth(tabWidth(b))
     local prev = self.order[#self.order]
     if prev then b:SetPoint("LEFT", self.tabs[prev], "RIGHT", 4, 0) else b:SetPoint("LEFT") end
     b:SetScript("OnClick", function() self:Select(key) end)
@@ -252,17 +266,11 @@ function K.Tabs(parent)
     if self.onSelect then self.onSelect(key) end
   end
 
-  -- no tab chosen (the window shows something else, the start page)
-  function bar:Clear()
-    self.selected = nil
-    self:Paint()
-  end
-
   function bar:Remeasure()
     local total = 1
     for _, key in ipairs(self.order) do
       local b = self.tabs[key]
-      b:SetWidth(math.ceil(b.label:GetUnboundedStringWidth() + 24))
+      b:SetWidth(tabWidth(b))
       total = total + b:GetWidth() + 4
     end
     self:SetWidth(total)
@@ -480,12 +488,11 @@ local MASK_ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local ICONS = ns.PATH .. "Media\\Icons\\"
 local ICON_SHAPES = { dot = 0.46, skull = 0.74, bag = 0.74 }   -- size, part of the box
 local SILVER = { 0.8, 0.82, 0.87 }
-local ROPE = { 0.86, 0.66, 0.36 }
 -- what goes over a shape, in its own color: rings around a mob's dot, the rope on a vendor's bag
 local OVERLAYS = {
   elite = { tex = "ring", size = 0.88, color = C.accent },
   rare = { tex = "ring", size = 0.88, color = SILVER },
-  tie = { tex = "bagTie", size = 0.74, color = ROPE },
+  tie = { tex = "bagTie", size = 0.74, color = C.rope },
 }
 
 function K.IconBox(parent, size)
@@ -544,6 +551,10 @@ function K.IconBox(parent, size)
       self.glyph:Show()
       return
     end
+    if shape == "texture" then   -- an icon of its own (a trainer's profession): c is the texture
+      self:SetTexture(c)
+      return
+    end
     if ICON_SHAPES[shape] then
       local k = ICON_SHAPES[shape]
       self.shape:SetTexture(ICONS .. shape)
@@ -581,6 +592,7 @@ end
 function K.ShapeFor(kind, data)
   if kind == "npc" then
     if data and data.vendor then return "bag", C.blue, "tie" end
+    if data and data.icon then return "texture", data.icon end
     local c = (data and data.friendly) and C.green or C.red
     if data and data.class == "boss" then return "skull", c end
     local ring = data and ((data.rare and "rare") or (data.class == "elite" and "elite")) or nil
@@ -601,10 +613,20 @@ function K.Tag(parent)
   f.edges = T.Border(f, C.chip)
   f.label = T.Text(f, "medium", 11, C.muted)
   f.label:SetPoint("LEFT", 7, 0)
-  -- color: a theme color for label and border instead (the Planner's verdicts)
-  function f:Set(text, gold, color)
+  f.icon = f:CreateTexture(nil, "ARTWORK")
+  f.icon:SetSize(12, 12)
+  f.icon:SetPoint("LEFT", 5, 0)
+  f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  f.icon:Hide()
+  -- color: a theme color for label and border instead (the Planner's verdicts, a vendor's faction); icon: a small
+  -- texture before the label (the faction's banner)
+  function f:Set(text, gold, color, icon)
     if not text then self:Hide() return end
     self.label:SetText(text)
+    self.icon:SetShown(icon ~= nil)
+    if icon then self.icon:SetTexture(icon) end
+    self.label:ClearAllPoints()
+    self.label:SetPoint("LEFT", icon and 21 or 7, 0)
     if color then
       T.SetBorder(self.edges, { color[1] * 0.5, color[2] * 0.5, color[3] * 0.5 })
       T.SetColor(self.label, color)
@@ -612,7 +634,7 @@ function K.Tag(parent)
       T.SetBorder(self.edges, gold and C.accentDim or C.chip)
       T.SetColor(self.label, gold and C.accent or C.muted)
     end
-    self:SetWidth(math.ceil(self.label:GetUnboundedStringWidth() + 14))
+    self:SetWidth(math.ceil(self.label:GetUnboundedStringWidth() + 14 + (icon and 14 or 0)))
     self:Show()
   end
   return f

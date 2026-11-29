@@ -11,6 +11,10 @@ ns.Map = M
 
 local TEMPLATE = "TomeOfForeverMapPinTemplate"
 local TEX = ns.PATH .. "Media\\Pins\\"
+local ICONS = ns.PATH .. "Media\\Icons\\"   -- the vendor's bag and its rope
+
+-- a pin shape's texture: the bag from the list icons, everything else from Media/Pins
+local function shapeTex(shape) return shape == "bag" and (ICONS .. "bag") or (TEX .. shape) end
 local PIN_SIZE = 18
 local DOT = 0.41         -- Media/Pins/circle: the dot with its outline fills this much of the texture; halo.tga the rest
 
@@ -58,6 +62,11 @@ function Pin:OnLoad()
   self.halo:SetTexture(TEX .. "halo")
   self.tex = self:CreateTexture(nil, "ARTWORK")
   self.tex:SetAllPoints()
+  self.over = self:CreateTexture(nil, "OVERLAY")   -- the rope on a vendor's bag, in its own color
+  self.over:SetAllPoints()
+  self.over:SetTexture(ICONS .. "bagTie")
+  self.over:SetVertexColor(C.rope[1], C.rope[2], C.rope[3])
+  self.over:Hide()
 end
 
 -- The canvas calls this when it hands out a pin; addon code may not call the real one in combat.
@@ -69,16 +78,18 @@ function Pin:OnAcquired(p)
   local t = PN.TYPE[p.e.type] or PN.TYPE.object
   local c = C[t.color] or C.accent
   local area = PN.Style() == "areas" and t.shape == "circle"
-  local size = (area and PN.AREA_SIZE or t.size or PIN_SIZE) * PN.Scale()
+  -- a vendor's bag keeps its size: there are few of them, and they are worth finding
+  local size = (area and PN.AREA_SIZE or t.size or PIN_SIZE) * (t.fixed and 1 or PN.Scale())
   if not area and t.shape ~= "circle" then size = math.max(size, 12) end   -- a ! or ? stays readable
   if not area and t.shape == "circle" then size = size / DOT end           -- room for the halo
   self:SetSize(size, size)
-  local g = area and 1.2 or (t.shape == "circle" and 1.4 or 2.2)
+  local g = area and 1.2 or (t.shape == "circle" and 1.4) or (t.shape == "bag" and 1.6) or 2.2
   self.glow:SetSize(size * g, size * g)
   self.restAlpha = PN.Alpha() * (area and 0.55 or 1)
   self:SetAlpha(self.restAlpha)
-  self.tex:SetTexture(TEX .. (area and "area" or t.shape))
+  self.tex:SetTexture(area and (TEX .. "area") or shapeTex(t.shape))
   self.halo:SetShown(not area and t.shape == "circle")
+  self.over:SetShown(t.shape == "bag")
   self.tex:SetVertexColor(c[1], c[2], c[3])
   self.glow:SetVertexColor(c[1], c[2], c[3], 0.9)
   self.glow:Hide()
@@ -225,6 +236,11 @@ local function typeRow(f, i)
   r.shape = r:CreateTexture(nil, "ARTWORK")
   r.shape:SetSize(14, 14)
   r.shape:SetPoint("LEFT", r.box, "RIGHT", 8, 0)
+  r.over = r:CreateTexture(nil, "OVERLAY")
+  r.over:SetAllPoints(r.shape)
+  r.over:SetTexture(ICONS .. "bagTie")
+  r.over:SetVertexColor(C.rope[1], C.rope[2], C.rope[3])
+  r.over:Hide()
   r.label = T.Text(r, "regular", 12.5, C.num)
   r.label:SetPoint("LEFT", r.shape, "RIGHT", 8, 0)
   r.count = T.Text(r, "mono", 11.5, C.dim)
@@ -284,8 +300,9 @@ function M.UpdateLegend()
       r.check:SetShown(on)
       T.SetBorder(r.boxEdge, on and C.accent or C.iconEdge)
       local c = C[t.color] or C.accent
-      r.shape:SetTexture(TEX .. t.shape)
+      r.shape:SetTexture(shapeTex(t.shape))
       r.shape:SetSize(t.shape == "circle" and 16 or 14, t.shape == "circle" and 16 or 14)
+      r.over:SetShown(t.shape == "bag")
       r.shape:SetVertexColor(c[1], c[2], c[3])
       r.label:SetText(t.label)
       T.SetColor(r.label, on and C.num or C.dim)
@@ -377,6 +394,8 @@ local function bestMap()
 end
 
 function M.Show(kind, id, quiet)
+  -- Show on map: every kind ticked again (unticking is for looking at one kind of what is shown)
+  if not quiet and ns.db then ns.db.mapHidden = nil end
   local s = PN.Build(kind, id)
   if not s then
     if not quiet then ns.Print("nothing to put on the map for " .. (D.Name(kind, id) or (kind .. " #" .. id)) .. ".") end

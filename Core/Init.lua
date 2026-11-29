@@ -10,6 +10,18 @@ ns.ADDON = ADDON_NAME
 ns.VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(ADDON_NAME, "Version") or "dev"
 ns.PATH = "Interface\\AddOns\\" .. ADDON_NAME .. "\\"
 
+-- each part's icon: the tabs, the start page's cards, the pages' headers
+local function icon(name) return "Interface\\Icons\\" .. name end
+ns.ICONS = {
+  welcome = ns.PATH .. "Media\\Icon",
+  search = icon("INV_Misc_Spyglass_02"),
+  planner = icon("INV_Misc_Note_01"),
+  bank = icon("INV_Misc_Bag_08"),
+  prices = icon("INV_Misc_Coin_01"),
+  map = icon("INV_Misc_Map_01"),
+  settings = icon("Trade_Engineering"),
+}
+
 local DEFAULTS = {
   openModifier = "SHIFT",   -- modifier + click on an item link in chat opens it here: SHIFT, ALT, CTRL or NONE
   answerMenu = true,        -- "Answer with TOF" in the chat name right-click menu

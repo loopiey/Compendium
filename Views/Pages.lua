@@ -39,12 +39,51 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Entry rows
 ---------------------------------------------------------------------------------------------------------------------
--- what an NPC's icon shows (Kit.ShapeFor): vendor, friendly, boss or elite (Data.NpcClass), rare
+-- Professions' icons, by skill line and by the word a trainer's title uses ("First Aid Trainer", "Expert Tailor")
+local function gameIcon(name) return "Interface\\Icons\\" .. name end
+local SKILL_ICON = {
+  [129] = gameIcon("Spell_Holy_SealOfSacrifice"), [171] = gameIcon("Trade_Alchemy"),
+  [164] = gameIcon("Trade_BlackSmithing"), [185] = gameIcon("INV_Misc_Food_15"), [333] = gameIcon("Trade_Engraving"),
+  [202] = gameIcon("Trade_Engineering"), [356] = gameIcon("Trade_Fishing"), [182] = gameIcon("Trade_Herbalism"),
+  [165] = gameIcon("Trade_LeatherWorking"), [186] = gameIcon("Trade_Mining"), [393] = gameIcon("INV_Misc_Pelt_Wolf_01"),
+  [197] = gameIcon("Trade_Tailoring"),
+}
+local TRAINER_WORDS = {
+  { "First Aid", 129 }, { "Alchem", 171 }, { "Blacksmith", 164 }, { "Cook", 185 }, { "Chef", 185 }, { "Enchant", 333 },
+  { "Engineer", 202 }, { "Fish", 356 }, { "Herbalis", 182 }, { "Leatherwork", 165 }, { "Min", 186 },
+  { "Skinn", 393 }, { "Tailor", 197 },
+}
+function P.SkillIcon(skill) return skill and SKILL_ICON[skill] end
+P.HERB_ICON, P.ORE_ICON = SKILL_ICON[182], SKILL_ICON[186]
+
+-- a trainer's profession icon, from its title; nil for anyone else (vendors keep their bag)
+local function trainerIcon(subName)
+  if type(subName) ~= "string" or subName == "" then return nil end
+  if not (subName:find("Trainer") or subName:find("^Journeyman") or subName:find("^Expert")
+    or subName:find("^Artisan") or subName:find("^Master")) then return nil end
+  for _, w in ipairs(TRAINER_WORDS) do
+    if subName:find(w[1]) then return SKILL_ICON[w[2]] end
+  end
+end
+
+-- what an NPC's icon shows (Kit.ShapeFor): vendor, a trainer's profession, friendly, boss or elite
+-- (Data.NpcClass), rare
 function P.NpcShape(id, npc)
   npc = npc or D.Npc(id)
   if not npc then return nil end
   return { vendor = D.IsVendor(npc.flags), friendly = npc.friendly ~= nil, class = D.NpcClass(id),
-    rare = npc.rank == 2 or npc.rank == 4 }
+    rare = npc.rank == 2 or npc.rank == 4, icon = trainerIcon(npc.subName) }
+end
+
+-- Alliance and Horde tags in their colors, with their banner
+local FACTION_TAG = {
+  Alliance = { color = "blue", icon = gameIcon("INV_BannerPVP_02") },
+  Horde = { color = "red", icon = gameIcon("INV_BannerPVP_01") },
+}
+-- a tag's color and icon: Alliance and Horde in theirs; nil for other tags
+function P.TagStyle(tag)
+  local f = tag and FACTION_TAG[tag]
+  if f then return ns.Theme.C[f.color], f.icon end
 end
 
 local function npcEntry(id, tag, num)
@@ -106,7 +145,8 @@ local function objectEntry(id, tag, num)
     detail = zones[1].name or "?"
     if #zones > 1 then detail = detail .. (" +%d zones"):format(#zones - 1) end
   end
-  return { type = "entry", kind = "object", id = id, name = name, detail = detail, tag = tag or "Object", num = num }
+  local icon = (tag == "Herb" and P.HERB_ICON) or (tag == "Ore" and P.ORE_ICON) or nil
+  return { type = "entry", kind = "object", id = id, name = name, detail = detail, tag = tag or "Object", num = num, icon = icon }
 end
 
 local function questEntry(id, tag, num)
@@ -151,7 +191,7 @@ local function zoneRows(rows, spawns)
   for _, z in ipairs(zones) do
     local c = U.Coords(z.x, z.y)
     rows[#rows + 1] = {
-      type = "entry", kind = "zone", id = z.area, name = z.name or ("Zone " .. z.area),
+      type = "entry", kind = "zone", id = z.area, name = z.name or ("Zone " .. z.area), icon = ns.ICONS.map,
       detail = c and ("first spot " .. c) or nil,
       tag = nil, num = z.count > 0 and (z.count == 1 and "1 spot" or (z.count .. " spots")) or nil,
     }
@@ -300,6 +340,7 @@ local function craftRows(page, rows, id, state)
         local o = R.Get(other)
         rows[#rows + 1] = {
           type = "entry", kind = "recipe", id = other, item = id, name = o.name or ("Recipe " .. other),
+          icon = P.SkillIcon(o.skill),
           detail = (R.SkillName(o.skill) or "") .. (o.rank and (" " .. o.rank) or ""), tag = "Use this",
         }
       end
@@ -782,12 +823,15 @@ local function bankPage(_, state)
   local mine = sel == INV.me
   local who = rec.name or "this character"
   local page = { kind = "bank", id = 0, title = mine and "Bank and mail" or "Bags, bank and mail", titleHex = "e6e8ec", rows = {},
-    shape = { kind = "object" }, noShare = true }
+    iconTexture = ns.ICONS.bank, noShare = true }
   local rows = page.rows
 
   if #chars > 1 then
     local options = {}
-    for _, c in ipairs(chars) do options[#options + 1] = { key = c.key, label = c.name } end
+    for _, c in ipairs(chars) do   -- each character in its class color
+      local hex = U.ClassHex(c.class)
+      options[#options + 1] = { key = c.key, label = hex and U.Color(hex, c.name) or c.name }
+    end
     rows[#rows + 1] = { type = "filter", key = "char", value = sel, options = options,
       onPick = function(k) state.char = k end }
   end
@@ -914,7 +958,7 @@ end
 local function pricesPage(_, state)
   local PH = ns.Prices
   local page = { kind = "prices", id = 0, title = "AH prices", titleHex = "e6e8ec", rows = {}, noShare = true,
-    iconTexture = "Interface\\Icons\\INV_Misc_Coin_01" }
+    iconTexture = ns.ICONS.prices }
   local rows = page.rows
   page.subtitle = PH.LABEL[PH.View()] .. " · every Auctionator scan · kept " .. PH.Keep() .. " days · click an item for its chart"
   if not Auctionator then
@@ -1007,7 +1051,7 @@ end
 
 local function settingsPage()
   local page = { kind = "settings", id = 0, title = "Settings", titleHex = "e6e8ec", rows = {}, noShare = true,
-    iconTexture = ns.PATH .. "Media\\Icon" }
+    iconTexture = ns.ICONS.settings }
   page.subtitle = ns.NAME .. " " .. (ns.VERSION or "") .. " · saved for every character on this account"
   local rows = page.rows
   local db = ns.db

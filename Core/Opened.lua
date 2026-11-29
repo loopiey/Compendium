@@ -66,7 +66,7 @@ end
 local function receive(prefix, text, channel, sender)
   if prefix ~= PREFIX or channel ~= "GUILD" or not OP.Sharing() then return end
   if not readable(text, sender) or type(text) ~= "string" then return end
-  local me = UnitName("player")
+  local me = U.PlayerName()      -- the full name: on WoW Forever addon messages come from "First Surname"
   if type(sender) == "string" and (Ambiguate and Ambiguate(sender, "none") or sender) == me then return end
   local box, list = text:match("^O1|(%d+)|([%d:,]+)$")
   box = tonumber(box)

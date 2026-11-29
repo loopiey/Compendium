@@ -179,6 +179,25 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 function U.Color(hex, text) return "|cff" .. hex .. text .. "|r" end
 
+-- This character's name as other players see it, and its first name. On WoW Forever every character has a first name
+-- and a surname ("Loopie Heals"; UnitName returns the two apart) and several can share the first name. Elsewhere the
+-- second value is a realm, which is nil for yourself.
+function U.PlayerName()
+  local first, second = UnitName("player")
+  if type(first) ~= "string" or first == "" or not U.Readable(first) then return nil end
+  if type(second) == "string" and second ~= "" and U.Readable(second) then return first .. " " .. second, first end
+  return first, first
+end
+
+-- a class's color as hex ("MAGE" -> "3fc7eb"), nil when unknown
+function U.ClassHex(class)
+  if type(class) ~= "string" then return nil end
+  local c = (C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor(class))
+    or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[class])
+  if not (c and c.r) then return nil end
+  return ("%02x%02x%02x"):format(math.floor(c.r * 255 + 0.5), math.floor(c.g * 255 + 0.5), math.floor(c.b * 255 + 0.5))
+end
+
 function U.Coords(x, y)
   if type(x) ~= "number" or type(y) ~= "number" or x < 0 or y < 0 then return nil end
   return ("%.1f, %.1f"):format(x, y)

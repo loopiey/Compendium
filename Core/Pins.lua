@@ -13,7 +13,7 @@ PN.TYPES = {
   { key = "drop", label = "Drops it", shape = "circle", color = "red", size = 10 },
   { key = "enemy", label = "Enemy", shape = "circle", color = "red", size = 10 },
   { key = "npc", label = "NPC", shape = "circle", color = "green", size = 10 },
-  { key = "vendor", label = "Vendor", shape = "circle", color = "blue", size = 10 },
+  { key = "vendor", label = "Vendor", shape = "bag", color = "blue", size = 13, fixed = true },
   { key = "object", label = "Object / chest", shape = "circle", color = "teal", size = 10 },
   { key = "herb", label = "Herb", shape = "circle", color = "green", size = 9 },
   { key = "ore", label = "Ore", shape = "circle", color = "orange", size = 9 },
