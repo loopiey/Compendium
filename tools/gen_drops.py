@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the drop chance tables (Compendium_Drops/Drops.lua) from the CMaNGOS classic world database.
+"""Generate the drop chance tables (TomeOfForever_Drops/Drops.lua) from the CMaNGOS classic world database.
 
     python tools/gen_drops.py            # cached download
     python tools/gen_drops.py --fresh    # download again
@@ -7,7 +7,7 @@
 Not shipped with the addon. Standard library only.
 
 Source: https://github.com/cmangos/classic-db (GPL-3.0), Full_DB dump. CMaNGOS rebuilt the 1.12 loot tables from
-collected loot data; the chances are theirs. Compendium uses them where QuestieDB (Wowhead) has none.
+collected loot data; the chances are theirs. Tome of Forever uses them where QuestieDB (Wowhead) has none.
 
 What is read:
   creature_template.LootId                which loot table a creature uses (usually its own entry)
@@ -35,7 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "cache")
 DUMP_URL = "https://github.com/cmangos/classic-db/raw/master/Full_DB/{name}"
 DUMP_NAME = "ClassicDB_1_12_1_z2815.sql.gz"
-OUT = os.path.join(HERE, "..", "Compendium_Drops", "Drops.lua")
+OUT = os.path.join(HERE, "..", "TomeOfForever_Drops", "Drops.lua")
 
 TABLES = ["creature_template", "gameobject_template", "creature_loot_template", "gameobject_loot_template",
           "reference_loot_template", "item_loot_template", "conditions"]
@@ -278,8 +278,8 @@ def main():
         "-- GPL-3.0, %s). Do not edit. Drop chances in percent; world event drops left out." % DUMP_NAME,
         "-- npc[lootID] / obj[lootID] / item[containerItemID] = \"item:pct ... @ref:pct[:times]\", ref[refID] = \"item:pct ...\"",
         "-- npcLoot[npcID] = lootID where a creature uses another's table; objLoot[objectID] = lootID.",
-        "-- Loaded on demand by Compendium (Core/Drops.lua), never at login.",
-        "CompendiumDropData = {",
+        "-- Loaded on demand by Tome of Forever (Core/Drops.lua), never at login.",
+        "TomeOfForeverDropData = {",
         "  source = \"CMaNGOS classic-db %s\"," % DUMP_NAME.split("_")[-1].split(".")[0],
     ]
 

@@ -1,8 +1,10 @@
-# Compendium
+# Tome of Forever (TOF)
+
+*Formerly Compendium. Updating from it: delete the old `Compendium` and `Compendium_Drops` folders, and run `python tools/migrate_from_compendium.py` with the game closed to keep your Planner, bank and settings.*
 
 An in-game database for **WoW Forever**. Look up any item, NPC, object or quest without alt-tabbing to a website: where it drops, who sells it, what it is crafted from, and how much of it you already have. When someone asks in chat, answer them with real item links in two clicks.
 
-Type **`/db`** to open it.
+Type **`/db`** (or **`/tof`**) to open it.
 
 ## What it does
 
@@ -16,7 +18,7 @@ Open it with `/db` or the minimap button.
 - sold by, with the price and the faction that can shop there
 - quest reward
 - found in a chest or container, with the chance per opening
-- for a container (a crate, clam or lockbox): what's inside. From QuestieDB, from the CMaNGOS database for the classic ones, and from your own openings: Compendium remembers what you got each time you open one (for the account), which fills in Forever's own crates that no database knows.
+- for a container (a crate, clam or lockbox): what's inside. From QuestieDB, from the CMaNGOS database for the classic ones, and from your own openings: Tome of Forever remembers what you got each time you open one (for the account), which fills in Forever's own crates that no database knows.
 
 NPC pages show where the NPC stands, what it drops (with chances) or sells, and its quests. Quest pages show where the quest starts and ends, its objectives, its rewards and the quest chain. Click any row to keep going; Back takes you back. Click a list's heading (*Sold by*, *Reagent for*...) to fold it; it stays folded on every page until you click it again.
 
@@ -28,7 +30,7 @@ NPC pages show where the NPC stands, what it drops (with chances) or sells, and 
 
 Click a reagent to open its page, or its arrow to open its own recipe in place, all the way down. Below the tree: the cost to buy everything, the cost to buy only what you lack, and what the item sells for. The page also shows the pattern that teaches the recipe, whether you know it, and what else the item is a reagent for.
 
-Open each profession window once per character, and Compendium remembers which recipes you know.
+Open each profession window once per character, and TOF remembers which recipes you know.
 
 **Plan items.** Press **Add to Planner** on an item's page and choose how many you want. A small tracker on your screen shows each planned item with how many you have (the count goes from red to green as you get there). Crafted items also list their reagents. An item leaves the Planner when you reach its count. The x removes it. Drag the tracker's title to move it; click its title to fold it.
 
@@ -38,21 +40,21 @@ Open each profession window once per character, and Compendium remembers which r
 - **Farm**: things that are worth more to farm than to buy
 - **Vendor**: things a vendor sells at least as cheap as the AH
 
-Each line shows need, have, what buying costs, the verdict, and one line why. Set **your gold per hour** in the title bar: the Planner buys when the AH price is lower than what the farming time is worth to you, and farms when it isn't. Farm times are rough estimates from the best drop chance (or how common a herb or vein is) and are always called "about". Check a line once it's handled: it leaves the totals, the share and the AH search. *Share list in chat* sends what you still need. *Search AH for "Buy"* searches the open auction house with Auctionator; away from the AH it makes an Auctionator shopping list named Compendium for your next visit.
+Each line shows need, have, what buying costs, the verdict, and one line why. Set **your gold per hour** in the title bar: the Planner buys when the AH price is lower than what the farming time is worth to you, and farms when it isn't. Farm times are rough estimates from the best drop chance (or how common a herb or vein is) and are always called "about". Check a line once it's handled: it leaves the totals, the share and the AH search. *Share list in chat* sends what you still need. *Search AH for "Buy"* searches the open auction house with Auctionator; away from the AH it makes an Auctionator shopping list named Tome of Forever for your next visit.
 
-**Your bank, offline.** The **Bank** tab shows the bank and mailbox of every character on your account (and your other characters' bags), as you last saw them. Click Name, Type or # to sort; again to flip. Saved: the bank each time you open it, the mailbox each time you open it, bags whenever they change. Mail shows when the first letter expires. *Have* counts your bags, bank and mail everywhere, even away from the bank, and item tooltips in Compendium list which of your other characters hold the item.
+**Your bank, offline.** The **Bank** tab shows the bank and mailbox of every character on your account (and your other characters' bags), as you last saw them. Click Name, Type or # to sort; again to flip. Saved: the bank each time you open it, the mailbox each time you open it, bags whenever they change. Mail shows when the first letter expires. *Have* counts your bags, bank and mail everywhere, even away from the bank, and item tooltips in Tome of Forever list which of your other characters hold the item.
 
 **See it on the map.** *Show on map* on an item, NPC, object or quest page puts pins on the world map: small dots colored by what they are (red for mobs that drop it, blue for vendors, teal for chests and objects, green for herbs, orange for ore), a gold ! where a quest starts and ? where it ends. In Settings the dots can become areas instead, soft patches that run together where a mob is common. On a crowded map every mob keeps its share of the pins, so none goes missing. The map opens on your zone when it has pins, else on the zone with the most. Hover a pin for who it is, how many spawn there and the drop chance; click it for a waypoint; shift-click it to put where it is in chat. Mobs inside a dungeon get one pin at the entrance. The legend in the map's corner turns each kind on or off, lists the zones with pins when the open map has none, and its x takes the pins off. The pins stay until you take them off, also after a reload.
 
-**Settings and keys.** The **Settings** tab holds every option: the minimap button, which click opens chat links, the *Answer with Compendium* menu entry, the Planner tracker, your gold per hour, and the size and opacity of map pins. Set keys in the game's Options > Keybindings > AddOns > Compendium: open or close the window, open the Planner, and **look up the item under the mouse** (hover an item in your bags, the auction house or loot, press the key, and its page opens).
+**Settings and keys.** The **Settings** tab holds every option: the minimap button, which click opens chat links, the *Answer with TOF* menu entry, the Planner tracker, your gold per hour, and the size and opacity of map pins. Set keys in the game's Options > Keybindings > AddOns > Tome of Forever: open or close the window, open the Planner, and **look up the item under the mouse** (hover an item in your bags, the auction house or loot, press the key, and its page opens).
 
 **With BiSFinder.** Item pages show where BiSFinder ranks the item for your talent tree and whether it is in your plan. In BiSFinder, right-click an item to open it here, shift-right-click to add it to the Planner.
 
 **Answer in chat.** *Share in chat* writes a ready answer with real item links into your chat box: Whisper, Party, Raid, Guild, Say, or the chat box you have open. You press Enter. A recipe fits in one line when it can; a long one takes a few, and the next line opens after you send one. Addons can't send chat lines on Forever, so the last step is always yours.
 
-**From chat to Compendium.**
+**From chat to TOF.**
 - Shift-click an item or quest link in chat (with the chat box closed) to open it here.
-- Right-click a player's name in chat and pick **Answer with Compendium**: *Share* then whispers them.
+- Right-click a player's name in chat and pick **Answer with TOF**: *Share* then whispers them.
 
 ## Commands
 
@@ -63,28 +65,28 @@ Each line shows need, have, what buying costs, the verdict, and one line why. Se
 | `/db [item link]` | open that item: type `/db `, then shift-click the item (quest links work too) |
 | `/db plan` | open the Planner |
 | `/db bank` | your bags, bank and mail on every character |
-| `/db map clear` | take Compendium's pins off the world map |
+| `/db map clear` | take TOF's pins off the world map |
 | `/db settings` | the Settings tab |
 | `/db plan show` / `hide` | show or hide the Planner tracker on your screen |
 | `/db plan clear` | remove everything from the Planner |
 | `/db mod shift` / `alt` / `ctrl` / `none` | which key + click on a chat link opens it here |
 | `/db minimap on` / `off` | the minimap button (left-click: open, right-click: Planner, drag to move) |
-| `/db answer on` / `off` | the *Answer with Compendium* entry on chat names |
+| `/db answer on` / `off` | the *Answer with TOF* entry on chat names |
 
 ## Install
 
 1. Install **QuestieDB** (required). It holds the NPC, object, item, quest and spawn data.
 2. Optional, recommended: **Auctionator**, for auction house prices.
-3. Put the `Compendium` and `Compendium_Drops` folders in `World of Warcraft\_forever_\Interface\AddOns`. Compendium_Drops holds the drop chances; Compendium loads it the first time it needs one, not at login.
+3. Put the `TomeOfForever` and `TomeOfForever_Drops` folders in `World of Warcraft\_forever_\Interface\AddOns`. TomeOfForever_Drops holds the drop chances; Tome of Forever loads it the first time it needs one, not at login.
 
 ## For addon authors
 
-`Compendium.API` (version 1) gives recipes, reagent trees, sources and prices to other addons. See [API.md](API.md).
+`TomeOfForever.API` (version 1) gives recipes, reagent trees, sources and prices to other addons. See [API.md](API.md).
 
 ## Data and credits
 
 - NPCs, objects, items, quests and spawns: [QuestieDB](https://github.com/Questie/QuestieDB) (GPL-3), read only. Its drop chances (Wowhead's, for quest items) come first.
-- Other drop chances: the [CMaNGOS classic world database](https://github.com/cmangos/classic-db) (GPL-3.0), in `Compendium_Drops`. Regenerate with `python tools/gen_drops.py`. World event and holiday drops are left out.
+- Other drop chances: the [CMaNGOS classic world database](https://github.com/cmangos/classic-db) (GPL-3.0), in `TomeOfForever_Drops`. Regenerate with `python tools/gen_drops.py`. World event and holiday drops are left out.
 - Recipes, item classes and vendor prices: the WoW Forever client tables (build 1.60.1.71139) via [wago.tools](https://wago.tools). Game data © Blizzard Entertainment. Regenerate them with `python tools/gen_recipes.py` (set `BUILD` for a new client).
 - Auction prices: Auctionator's public API, when installed.
 - Libraries, included unchanged under their own licenses: LibStub (public domain), CallbackHandler-1.0, LibDataBroker-1.1 and LibDBIcon-1.0 (the minimap button).

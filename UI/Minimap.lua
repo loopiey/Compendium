@@ -6,7 +6,7 @@ local _, ns = ...
 local MM = {}
 ns.MinimapButton = MM
 
-local NAME = ns.NAME
+local NAME = ns.KEY   -- the button is LibDBIcon10_TomeOfForever
 local ICON = ns.PATH .. "Media\\Minimap.tga"
 local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
 local DBI = LibStub and LibStub("LibDBIcon-1.0", true)
@@ -20,7 +20,7 @@ local function settings()
 end
 
 local function tooltipLines(tt)
-  tt:AddLine(NAME, 0.88, 0.71, 0.3)
+  tt:AddLine(ns.NAME, 0.88, 0.71, 0.3)
   tt:AddLine("Left-click: open or close", 1, 1, 1)
   tt:AddLine("Right-click: Planner", 1, 1, 1)
 end
@@ -94,7 +94,7 @@ ns.Listen("LOADED", function()
   if ns.disabled or not (LDB and DBI) or DBI:IsRegistered(NAME) then return end
   local obj = LDB:NewDataObject(NAME, {
     type = "launcher",
-    text = NAME,
+    text = ns.NAME,
     icon = ICON,
     OnClick = function(_, b) click(b) end,
     OnTooltipShow = function(tt) tooltipLines(tt); tt:AddLine("Drag: move this button", 0.6, 0.64, 0.7) end,
@@ -105,8 +105,8 @@ ns.Listen("LOADED", function()
 end)
 
 -- the game's addon menu next to the minimap (## AddonCompartmentFunc in the toc)
-function Compendium_OnCompartmentClick(_, b) click(b) end
-function Compendium_OnCompartmentEnter(_, frame)
+function TomeOfForever_OnCompartmentClick(_, b) click(b) end
+function TomeOfForever_OnCompartmentEnter(_, frame)
   GameTooltip:SetOwner(frame, "ANCHOR_LEFT"); tooltipLines(GameTooltip); GameTooltip:Show()
 end
-function Compendium_OnCompartmentLeave() GameTooltip:Hide() end
+function TomeOfForever_OnCompartmentLeave() GameTooltip:Hide() end

@@ -277,7 +277,7 @@ local function craftRows(page, rows, id, state)
   elseif R.Scanned(rec.skill) then
     note(rows, "You don't know this recipe yet.", "warn")
   else
-    note(rows, "Open your " .. skill .. " window once, and Compendium remembers which recipes you know.")
+    note(rows, "Open your " .. skill .. " window once, and TOF remembers which recipes you know.")
   end
   for _, pat in ipairs(rec.teach or {}) do
     local e = P.ItemEntry(pat, P.RecipeWord(pat))
@@ -346,7 +346,7 @@ local function containsRows(rows, id, page)
   if #list == 0 then
     if isOpenable(id) then
       section(rows, "Contains")
-      note(rows, "Nothing knows what's inside yet. Open one and Compendium keeps what you got.")
+      note(rows, "Nothing knows what's inside yet. Open one and TOF keeps what you got.")
     end
     return 0
   end
@@ -825,9 +825,9 @@ local function settingsPage()
   local db = ns.db
 
   section(rows, "Opening it")
-  local key = GetBindingKey and GetBindingKey("COMPENDIUM_TOGGLE")
-  note(rows, key and ("Key: " .. key .. ". Change it in the game's Options, Keybindings, AddOns, Compendium.")
-    or "No key yet. Set one in the game's Options, Keybindings, AddOns, Compendium (also: look up the item under the mouse).")
+  local key = GetBindingKey and GetBindingKey("TOMEOFFOREVER_TOGGLE")
+  note(rows, key and ("Key: " .. key .. ". Change it in the game's Options, Keybindings, AddOns, Tome of Forever.")
+    or "No key yet. Set one in the game's Options, Keybindings, AddOns, Tome of Forever (also: look up the item under the mouse).")
   choice(rows, "Minimap button", (db.minimap and db.minimap.hide) and "off" or "on",
     { { "on", "Shown" }, { "off", "Hidden" } }, function(v) ns.MinimapButton.SetShown(v == "on") end)
 
@@ -835,7 +835,7 @@ local function settingsPage()
   choice(rows, "Open chat links with", (db.openModifier or "SHIFT"):lower(),
     { { "shift", "Shift-click" }, { "alt", "Alt-click" }, { "ctrl", "Ctrl-click" }, { "none", "Off" } },
     function(v) db.openModifier = v:upper() end)
-  choice(rows, "Answer with Compendium", db.answerMenu and "on" or "off",
+  choice(rows, "Answer with TOF", db.answerMenu and "on" or "off",
     { { "on", "In the name menu" }, { "off", "Off" } }, function(v) db.answerMenu = (v == "on") end)
 
   section(rows, "Planner")
@@ -858,7 +858,7 @@ local function settingsPage()
 
   section(rows, "Drop chances")
   note(rows, ns.Drops.Available() and "Wowhead's where QuestieDB has them (quest items), else the CMaNGOS database."
-    or "Only Wowhead's (quest items): install the Compendium_Drops folder for the rest.",
+    or "Only Wowhead's (quest items): install the TomeOfForever_Drops folder for the rest.",
     ns.Drops.Available() and nil or "warn")
   return page
 end

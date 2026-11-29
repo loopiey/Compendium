@@ -214,7 +214,7 @@ local function noFarmWhy(item)
   if gather and not PL.HasSkill(R.GATHER_SKILL[gather]) then return "you don't have " .. R.GATHER_SKILL[gather] end
   if info.npcDrops and #info.npcDrops > 0 then
     local from = "drops from " .. (D.Name("npc", info.npcDrops[1]) or "?")
-    if not ns.Drops.Available() then return from .. "; drop chances need the Compendium_Drops addon" end
+    if not ns.Drops.Available() then return from .. "; drop chances need the TomeOfForever_Drops addon" end
     -- neither Wowhead (through QuestieDB) nor the CMaNGOS database has a chance for it
     return from .. "; no drop chance known"
   end
@@ -485,7 +485,7 @@ function PL.SearchAH(plan)
     if n then names[#names + 1] = n end
   end
   if #names == 0 then return false, "nothing left to buy." end
-  local caller = ns.NAME
+  local caller = ns.KEY
   if PL.ahOpen and (api.MultiSearchExact or api.MultiSearch) then
     local ok, err = pcall(api.MultiSearchExact or api.MultiSearch, caller, names)
     if ok then return true, ("searching the AH for %d items."):format(#names) end
@@ -501,10 +501,10 @@ function PL.SearchAH(plan)
       end
       terms[i] = term
     end
-    local ok, err = pcall(api.CreateShoppingList, caller, ns.NAME, terms)
+    local ok, err = pcall(api.CreateShoppingList, caller, ns.SHORT, terms)
     if ok then
       return true, ("Auctionator shopping list \"%s\" has the %d items to buy. Open the auction house to search it.")
-        :format(ns.NAME, #names)
+        :format(ns.SHORT, #names)
     end
     return false, "Auctionator could not make the list: " .. tostring(err)
   end

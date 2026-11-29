@@ -2,8 +2,8 @@
 -- GPL-3.0, ClassicDB_1_12_1_z2815.sql.gz). Do not edit. Drop chances in percent; world event drops left out.
 -- npc[lootID] / obj[lootID] / item[containerItemID] = "item:pct ... @ref:pct[:times]", ref[refID] = "item:pct ..."
 -- npcLoot[npcID] = lootID where a creature uses another's table; objLoot[objectID] = lootID.
--- Loaded on demand by Compendium (Core/Drops.lua), never at login.
-CompendiumDropData = {
+-- Loaded on demand by Tome of Forever (Core/Drops.lua), never at login.
+TomeOfForeverDropData = {
   source = "CMaNGOS classic-db z2815",
   npc = {
     [1] = "@50611:1 @50612:1 @50613:1 @50614:1 @50615:1",

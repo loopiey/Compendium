@@ -1,16 +1,18 @@
--- Compendium: namespace, saved variables, events and the slash command.
--- The display name lives in ns.NAME (and the toc Title). Everything else derives from it, so the addon can be
--- renamed for the suite by changing those two places (plus the folder and SavedVariables names in the toc).
+-- Tome of Forever: namespace, saved variables, events and the slash command.
+-- Names: ns.NAME is what players read (window title, addon list), ns.SHORT is how the addon mentions itself
+-- (chat, menus, tooltips), ns.KEY names things in code (folder, globals, frames, saved variables).
 local ADDON_NAME, ns = ...
 
-ns.NAME = "Compendium"
+ns.NAME = "Tome of Forever"
+ns.SHORT = "TOF"
+ns.KEY = "TomeOfForever"
 ns.ADDON = ADDON_NAME
 ns.VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(ADDON_NAME, "Version") or "dev"
 ns.PATH = "Interface\\AddOns\\" .. ADDON_NAME .. "\\"
 
 local DEFAULTS = {
   openModifier = "SHIFT",   -- modifier + click on an item link in chat opens it here: SHIFT, ALT, CTRL or NONE
-  answerMenu = true,        -- "Answer with Compendium" in the chat name right-click menu
+  answerMenu = true,        -- "Answer with TOF" in the chat name right-click menu
   window = nil,             -- { point, x, y, w, h }
 }
 local CHAR_DEFAULTS = {
@@ -65,7 +67,7 @@ function ns.Fire(name, ...)
 end
 
 function ns.Print(msg)
-  DEFAULT_CHAT_FRAME:AddMessage("|cffe0b44c" .. ns.NAME .. "|r: " .. tostring(msg))
+  DEFAULT_CHAT_FRAME:AddMessage("|cffe0b44c" .. ns.SHORT .. "|r: " .. tostring(msg))
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -73,10 +75,10 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 ns.On("ADDON_LOADED", function(_, name)
   if name ~= ADDON_NAME then return end
-  CompendiumDB = fill(CompendiumDB or {}, DEFAULTS)
-  CompendiumCharDB = fill(CompendiumCharDB or {}, CHAR_DEFAULTS)
-  ns.db = CompendiumDB
-  ns.char = CompendiumCharDB
+  TomeOfForeverDB = fill(TomeOfForeverDB or {}, DEFAULTS)
+  TomeOfForeverCharDB = fill(TomeOfForeverCharDB or {}, CHAR_DEFAULTS)
+  ns.db = TomeOfForeverDB
+  ns.char = TomeOfForeverCharDB
 
   local ok, why = ns.Data.Init()
   if not ok then
@@ -98,10 +100,10 @@ local function help()
   ns.Print("/db plan  opens the Planner: everything you plan as one shopping list (add items with Add to Planner).")
   ns.Print("/db plan show|hide  the Planner tracker on your screen.  /db plan clear  empties the Planner.")
   ns.Print("/db bank  your bags, bank and mail, on every character, as you last saw them.")
-  ns.Print("/db settings  the Settings tab (keys: Options, Keybindings, AddOns, Compendium).")
-  ns.Print("/db map clear  take Compendium's pins off the world map (\"Show on map\" on a page puts them there).")
+  ns.Print("/db settings  the Settings tab (keys: Options, Keybindings, AddOns, Tome of Forever).")
+  ns.Print("/db map clear  take TOF's pins off the world map (\"Show on map\" on a page puts them there).")
   ns.Print("/db minimap on|off  the minimap button (now: " .. ((ns.db.minimap and ns.db.minimap.hide) and "off" or "on") .. ").")
-  ns.Print("/db answer on|off  the \"Answer with " .. ns.NAME .. "\" entry when you right-click a name in chat (now: "
+  ns.Print("/db answer on|off  the \"Answer with " .. ns.SHORT .. "\" entry when you right-click a name in chat (now: "
     .. (ns.db.answerMenu and "on" or "off") .. ").")
 end
 
@@ -171,7 +173,7 @@ local function slash(msg)
     local v = (rest or ""):lower()
     if v == "on" or v == "off" then
       ns.db.answerMenu = (v == "on")
-      ns.Print("\"Answer with " .. ns.NAME .. "\" menu entry: " .. v)
+      ns.Print("\"Answer with " .. ns.SHORT .. "\" menu entry: " .. v)
     else
       help()
     end
@@ -182,7 +184,7 @@ local function slash(msg)
   end
 end
 
-local key = ns.NAME:upper()
+local key = ns.KEY:upper()
 _G["SLASH_" .. key .. "1"] = "/db"
-_G["SLASH_" .. key .. "2"] = "/" .. ns.NAME:lower()
+_G["SLASH_" .. key .. "2"] = "/" .. ns.SHORT:lower()
 SlashCmdList[key] = slash

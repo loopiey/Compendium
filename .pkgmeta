@@ -1,7 +1,7 @@
-package-as: Compendium
+package-as: TomeOfForever
 
 move-folders:
-  Compendium/Compendium_Drops: Compendium_Drops
+  TomeOfForever/TomeOfForever_Drops: TomeOfForever_Drops
 
 ignore:
   - tools

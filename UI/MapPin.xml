@@ -1,6 +1,6 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-  <!-- Compendium's world map pin. The mixin is in Views/Map.lua (loaded first); the pin draws itself in OnLoad. -->
-  <Frame name="CompendiumMapPinTemplate" mixin="CompendiumMapPinMixin" enableMouse="true" virtual="true">
+  <!-- Tome of Forever's world map pin. The mixin is in Views/Map.lua (loaded first); the pin draws itself in OnLoad. -->
+  <Frame name="TomeOfForeverMapPinTemplate" mixin="TomeOfForeverMapPinMixin" enableMouse="true" virtual="true">
     <Size x="18" y="18"/>
     <Scripts>
       <OnLoad method="OnLoad"/>

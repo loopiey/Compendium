@@ -14,7 +14,7 @@ S.TARGETS = {
   { key = "SAY", label = "Say", slash = function() return SLASH_SAY1 or "/s" end },
 }
 
--- whisper target picked by "Answer with Compendium", else the last player who whispered you
+-- whisper target picked by "Answer with TOF", else the last player who whispered you
 S.answerTo = nil
 function S.WhisperTarget() return S.answerTo or U.LastTellTarget() end
 

@@ -65,7 +65,7 @@ do
   for _, file in pairs(FILES) do
     local fs = warm:CreateFontString(nil, "BACKGROUND")
     fs:SetFont(file, 12, "")
-    fs:SetText("Compendium 0123")
+    fs:SetText("Tome of Forever 0123")
   end
 end
 
@@ -75,7 +75,7 @@ function T.Font(style, size)
   local key = style .. size
   local obj = fontObjects[key]
   if not obj then
-    obj = CreateFont(ns.NAME .. "Font_" .. key)
+    obj = CreateFont(ns.KEY .. "Font_" .. key)
     -- SetFont returns nothing on some clients, so ask which file took instead of trusting its return value
     local file = FILES[style] or FILES.regular
     obj:SetFont(file, size, "")

@@ -1,15 +1,15 @@
-# Compendium API
+# Tome of Forever API
 
-Other addons can use Compendium's data through `Compendium.API`, without reading its internals.
+Other addons can use Tome of Forever's data through `TomeOfForever.API`, without reading its internals.
 
 ```lua
-local C = Compendium and Compendium.API
+local C = TomeOfForever and TomeOfForever.API
 if C and C.version >= 1 and C.IsReady() then
   local recipes = C.GetRecipesFor(14154)          -- { 18456 }
 end
 ```
 
-Add `Compendium` to your toc's `## OptionalDeps` so it loads first.
+Add `TomeOfForever` to your toc's `## OptionalDeps` so it loads first.
 
 ## Rules
 
@@ -23,7 +23,7 @@ Add `Compendium` to your toc's `## OptionalDeps` so it loads first.
 ## Functions
 
 ### `IsReady() -> boolean`
-True when QuestieDB is loaded and supports the contract Compendium needs (4).
+True when QuestieDB is loaded and supports the contract Tome of Forever needs (4).
 
 ### `GetRecipesFor(itemID) -> recipeIDs | nil`
 Every recipe that creates the item, for example `{ 18456 }` for Truefaith Vestments. Returns `nil` when nothing crafts it.
@@ -65,10 +65,10 @@ Where an item comes from, from QuestieDB:
 The AH price from Auctionator's last scan. Returns `nil` without Auctionator, or when it has no price for the item.
 
 ### `IsRecipeKnown(recipeID) -> boolean`
-Whether this character knows the recipe. Compendium learns this when the character opens that profession's window. Until then the answer is `false`.
+Whether this character knows the recipe. Tome of Forever learns this when the character opens that profession's window. Until then the answer is `false`.
 
 ### `OpenItem(itemID) -> boolean`
-Opens the item's page in the Compendium window.
+Opens the item's page in the Tome of Forever window.
 
 ### `AddGoal(itemID, count) -> boolean`
 Adds the item (count defaults to 1) to this character's Planner: its reagents join the Planner's shopping list and the tracker on the screen. If the item is already planned, its count goes up. When bags and bank hold the count, the item leaves the Planner. (The name stays `AddGoal` so version 1 callers keep working.)

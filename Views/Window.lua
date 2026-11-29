@@ -23,7 +23,7 @@ end
 
 local function build()
   ns.db.window = ns.db.window or {}
-  win = K.Window(ns.NAME .. "MainWindow", {
+  win = K.Window(ns.KEY .. "MainWindow", {
     title = ns.NAME, width = 1040, height = 660, minWidth = 820, minHeight = 480, save = ns.db.window,
   })
   win.hint:SetText("/db")
@@ -166,15 +166,15 @@ function UI.Answer(name)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
--- Key bindings (Bindings.xml): Options > Keybindings > AddOns > Compendium
+-- Key bindings (Bindings.xml): Options > Keybindings > AddOns > Tome of Forever
 ---------------------------------------------------------------------------------------------------------------------
-BINDING_HEADER_COMPENDIUM = ns.NAME
-BINDING_NAME_COMPENDIUM_TOGGLE = "Open or close " .. ns.NAME
-BINDING_NAME_COMPENDIUM_LOOKUP = "Look up the item under the mouse"
-BINDING_NAME_COMPENDIUM_PLANNER = "Open the Planner"
+BINDING_HEADER_TOMEOFFOREVER = ns.NAME
+BINDING_NAME_TOMEOFFOREVER_TOGGLE = "Open or close " .. ns.NAME
+BINDING_NAME_TOMEOFFOREVER_LOOKUP = "Look up the item under the mouse"
+BINDING_NAME_TOMEOFFOREVER_PLANNER = "Open the Planner"
 
-function Compendium_ToggleWindow() UI.Toggle() end
-function Compendium_ShowPlanner() UI.ShowPlanner() end
+function TomeOfForever_ToggleWindow() UI.Toggle() end
+function TomeOfForever_ShowPlanner() UI.ShowPlanner() end
 
 -- the item in the tooltip showing now (bags, bank, loot, the auction house, a chat link...)
 local function hoveredItem()
@@ -191,7 +191,7 @@ local function hoveredItem()
   return tonumber(link:match("item:(%d+)"))
 end
 
-function Compendium_LookUpHovered()
+function TomeOfForever_LookUpHovered()
   if not GameTooltip:IsShown() then ns.Print("hover an item, then press the key.") return end
   local id = hoveredItem()
   if id then UI.Open("item", id) else ns.Print("hover an item, then press the key.") end
@@ -212,8 +212,8 @@ ns.Listen("LOADED", function()
   text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
   text:SetWidth(520)
   text:SetWordWrap(true)
-  text:SetText("Compendium's settings are in its own window: the Settings tab. /db settings opens it too.")
-  local open = K.Button(panel, "Open Compendium settings", "primary")
+  text:SetText("Tome of Forever's settings are in its own window: the Settings tab. /db settings opens it too.")
+  local open = K.Button(panel, "Open Tome of Forever settings", "primary")
   open:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -16)
   open:SetScript("OnClick", function()
     if InCombatLockdown() then ns.Print("after combat: /db settings") return end

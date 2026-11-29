@@ -810,7 +810,7 @@ function V.Create(parent)
   ns.Listen("KNOWN_CHANGED", function() if page and page.recipe then f:Reload() end end)
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
   if api and api.RegisterForDBUpdate then
-    pcall(api.RegisterForDBUpdate, ns.NAME, function() if page and page.tree then f:Reload() end end)
+    pcall(api.RegisterForDBUpdate, ns.KEY, function() if page and page.tree then f:Reload() end end)
   end
 
   local foot1 = "Sources: QuestieDB " .. (D.questieVersion or "") .. " · drop chances: Wowhead, CMaNGOS · recipes: Forever " .. (R.Build() or "?")

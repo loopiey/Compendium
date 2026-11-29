@@ -9,7 +9,7 @@ local C = T.C
 local M = {}
 ns.Map = M
 
-local TEMPLATE = "CompendiumMapPinTemplate"
+local TEMPLATE = "TomeOfForeverMapPinTemplate"
 local TEX = ns.PATH .. "Media\\Pins\\"
 local PIN_SIZE = 18
 
@@ -33,8 +33,8 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Pins
 ---------------------------------------------------------------------------------------------------------------------
-CompendiumMapPinMixin = CreateFromMixins(MapCanvasPinMixin)
-local Pin = CompendiumMapPinMixin
+TomeOfForeverMapPinMixin = CreateFromMixins(MapCanvasPinMixin)
+local Pin = TomeOfForeverMapPinMixin
 
 function Pin:OnLoad()
   self:UseFrameLevelType("PIN_FRAME_LEVEL_AREA_POI")
@@ -167,7 +167,7 @@ local function makeLegend()
 
   f.head = T.Text(f, "medium", 11, C.dim)
   f.head:SetPoint("TOPLEFT", 12, -10)
-  f.head:SetText("COMPENDIUM PINS")
+  f.head:SetText("TOF PINS")
   f.close = K.IconButton(f, "close", 18)
   f.close:SetPoint("TOPRIGHT", -6, -6)
   f.close.tooltip = "Take the pins off the map"

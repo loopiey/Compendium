@@ -176,7 +176,7 @@ end
 -- in your bags now
 function R.BagCount(itemID) return itemCount(itemID, false) end
 
--- in your bank: what the client knows, or what Compendium saw on your last visit, whichever is more (the bank only
+-- in your bank: what the client knows, or what Tome of Forever saw on your last visit, whichever is more (the bank only
 -- changes while it is open, and then the saved copy is fresh)
 function R.BankCount(itemID)
   local client = itemCount(itemID, true) - itemCount(itemID, false)
@@ -190,7 +190,7 @@ function R.Have(itemID)
   return R.BagCount(itemID) + R.BankCount(itemID) + mail
 end
 
-local CALLER = ns.NAME
+local CALLER = ns.KEY
 
 -- Auctionator's public API only. nil without Auctionator or without a scan of this item.
 function R.AuctionPrice(itemID)

@@ -454,7 +454,7 @@ function V.Create(parent, win)
     elseif PL.ahOpen then
       ahBtn.tooltip = "Search the auction house for every open Buy line, with Auctionator."
     else
-      ahBtn.tooltip = "Makes an Auctionator shopping list \"" .. ns.NAME .. "\" with the open Buy lines. Search it at "
+      ahBtn.tooltip = "Makes an Auctionator shopping list \"" .. ns.SHORT .. "\" with the open Buy lines. Search it at "
         .. "the auction house, or press this again there."
     end
   end
@@ -521,7 +521,7 @@ function V.Create(parent, win)
   ns.On("SKILL_LINES_CHANGED", changed)
   ns.Listen("INVENTORY_CHANGED", changed)
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
-  if api and api.RegisterForDBUpdate then pcall(api.RegisterForDBUpdate, ns.NAME .. "Planner", changed) end
+  if api and api.RegisterForDBUpdate then pcall(api.RegisterForDBUpdate, ns.KEY .. "Planner", changed) end
 
   ns.Listen("RELAYOUT", changed)
   f:SetScript("OnShow", function() f:Refresh() end)

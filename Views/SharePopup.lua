@@ -85,7 +85,7 @@ local function refresh()
     if chip.key == "WHISPER" then
       local who = S.WhisperTarget()
       chip:SetLabel(who and ("Whisper " .. Ambiguate(who, "short")) or "Whisper")
-      chip.tooltip = who and nil or "Nobody has whispered you yet. Right-click a name in chat: Answer with " .. ns.NAME .. "."
+      chip.tooltip = who and nil or "Nobody has whispered you yet. Right-click a name in chat: Answer with " .. ns.SHORT .. "."
     end
     local available = chip.key == false or S.Available(chip.key)
     chip:SetEnabled(available)

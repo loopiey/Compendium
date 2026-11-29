@@ -1,4 +1,4 @@
--- The public API: _G.Compendium.API (the global is ns.NAME). Documented in API.md.
+-- The public API: _G.TomeOfForever.API (the global is ns.KEY). Documented in API.md.
 -- Read-only apart from OpenItem and AddGoal. Every table it returns is a fresh copy, safe to keep or change.
 -- Additive changes keep `version`; changed behavior bumps it.
 local _, ns = ...
@@ -84,7 +84,7 @@ function API.IsRecipeKnown(recipeID)
   return R.Known(recipeID)
 end
 
---- Open the item's page in the Compendium window.
+--- Open the item's page in the Tome of Forever window.
 function API.OpenItem(itemID)
   if not isId(itemID) then return false end
   ns.UI.Open("item", itemID)
@@ -99,9 +99,9 @@ function API.AddGoal(itemID, count)
   return ns.Goals.Add("item", itemID, count)
 end
 
-local global = _G[ns.NAME]
+local global = _G[ns.KEY]
 if type(global) ~= "table" then
   global = {}
-  _G[ns.NAME] = global
+  _G[ns.KEY] = global
 end
 global.API = API

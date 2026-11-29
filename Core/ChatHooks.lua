@@ -1,4 +1,4 @@
--- Chat: modifier-click an item or quest link to open it here, and "Answer with Compendium" on a chat name.
+-- Chat: modifier-click an item or quest link to open it here, and "Answer with TOF" on a chat name.
 -- Post-hooks only (hooksecurefunc, Menu.ModifyMenu); no Blizzard frame gets a new script.
 local _, ns = ...
 
@@ -36,7 +36,7 @@ ns.Listen("LOADED", function()
       if not name or not U.Readable(name) or not U.Readable(server) then return end
       if server and server ~= "" then name = name .. "-" .. server end
       root:CreateDivider()
-      root:CreateButton("Answer with " .. ns.NAME, function()
+      root:CreateButton("Answer with " .. ns.SHORT, function()
         ns.Share.answerTo = name
         ns.UI.Answer(name)
       end)

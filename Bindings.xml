@@ -1,12 +1,12 @@
 <Bindings>
-  <!-- Options > Keybindings > AddOns > Compendium. The functions are in Views/Window.lua. -->
-  <Binding name="COMPENDIUM_TOGGLE" header="COMPENDIUM" category="ADDONS">
-    Compendium_ToggleWindow()
+  <!-- Options > Keybindings > AddOns > Tome of Forever. The functions are in Views/Window.lua. -->
+  <Binding name="TOMEOFFOREVER_TOGGLE" header="TOMEOFFOREVER" category="ADDONS">
+    TomeOfForever_ToggleWindow()
   </Binding>
-  <Binding name="COMPENDIUM_LOOKUP" category="ADDONS">
-    Compendium_LookUpHovered()
+  <Binding name="TOMEOFFOREVER_LOOKUP" category="ADDONS">
+    TomeOfForever_LookUpHovered()
   </Binding>
-  <Binding name="COMPENDIUM_PLANNER" category="ADDONS">
-    Compendium_ShowPlanner()
+  <Binding name="TOMEOFFOREVER_PLANNER" category="ADDONS">
+    TomeOfForever_ShowPlanner()
   </Binding>
 </Bindings>

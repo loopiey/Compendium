@@ -1,16 +1,16 @@
 ## Interface: 16001
-## Title: Compendium
+## Title: Tome of Forever
 ## Notes: Search items, NPCs, objects and quests: where they drop, who sells them, what they are crafted from, and a ready answer for chat. /db
-## Version: 0.7.0
+## Version: 0.8.0
 ## Author: loopiey
 ## Dependencies: QuestieDB
 ## OptionalDeps: Auctionator, Syndicator, BiSFinder
-## SavedVariables: CompendiumDB
-## SavedVariablesPerCharacter: CompendiumCharDB
-## AddonCompartmentFunc: Compendium_OnCompartmentClick
-## AddonCompartmentFuncOnEnter: Compendium_OnCompartmentEnter
-## AddonCompartmentFuncOnLeave: Compendium_OnCompartmentLeave
-## IconTexture: Interface\AddOns\Compendium\Media\Icon
+## SavedVariables: TomeOfForeverDB
+## SavedVariablesPerCharacter: TomeOfForeverCharDB
+## AddonCompartmentFunc: TomeOfForever_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: TomeOfForever_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: TomeOfForever_OnCompartmentLeave
+## IconTexture: Interface\AddOns\TomeOfForever\Media\Icon
 ## X-License: GPL-3.0-or-later
 
 Libs\LibStub\LibStub.lua
