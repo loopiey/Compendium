@@ -76,6 +76,7 @@ local function addSpawns(set, e)
   if type(spawns) ~= "table" then return end
   for area, coords in pairs(spawns) do
     local dname, dzone, dx, dy = D.Dungeon(area)
+    if dname and e.kind == "npc" then dname = D.WingName(e.id, area) or dname end   -- "Dire Maul East"
     if dname then
       local m = dx and D.UiMap(dzone)
       if m then addPin(set, e, m, dx, dy, dname) end

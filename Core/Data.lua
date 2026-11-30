@@ -119,7 +119,15 @@ function D.ZoneName(areaId)
 end
 
 -- spawns {[areaId] = {{x, y}, ...}} -> { {area, name, count, x, y}, ... } most spawns first
-function D.SpawnZones(spawns)
+-- The wing of a split dungeon an NPC stands in ("Dire Maul East", "Upper Blackrock Spire"; Data/Wings.lua), when
+-- area is that dungeon; nil otherwise
+function D.WingName(npc, area)
+  local w = npc and ns.WINGS and ns.WINGS[npc]
+  if w and (area == nil or w[1] == area) then return w[2] end
+end
+
+-- npc: whose spawns (an NPC in a split dungeon gets its wing's name)
+function D.SpawnZones(spawns, npc)
   local out = {}
   if type(spawns) ~= "table" then return out end
   for area, list in pairs(spawns) do
@@ -131,7 +139,7 @@ function D.SpawnZones(spawns)
           if not x then x, y = c[1], c[2] end
         end
       end
-      out[#out + 1] = { area = area, name = D.ZoneName(area), count = count, x = x, y = y }
+      out[#out + 1] = { area = area, name = D.WingName(npc, area) or D.ZoneName(area), count = count, x = x, y = y }
     end
   end
   table.sort(out, function(a, b)
@@ -213,9 +221,10 @@ end
 
 -- The main zone of an NPC or object: its zoneID, else the zone with most spawns.
 function D.MainZone(kind, id)
+  local npc = kind == "npc" and id or nil
   local z = D.Get(kind, id, "zoneID")
-  if type(z) == "number" and z > 0 and D.ZoneName(z) then return z, D.ZoneName(z) end
-  local zones = D.SpawnZones(D.Get(kind, id, "spawns"))
+  if type(z) == "number" and z > 0 and D.ZoneName(z) then return z, D.WingName(npc, z) or D.ZoneName(z) end
+  local zones = D.SpawnZones(D.Get(kind, id, "spawns"), npc)
   if zones[1] then return zones[1].area, zones[1].name end
   return nil
 end

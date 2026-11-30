@@ -184,8 +184,8 @@ local function addSection(rows, title, ids, make, tag, hint)
   return n
 end
 
-local function zoneRows(rows, spawns)
-  local zones = D.SpawnZones(spawns)
+local function zoneRows(rows, spawns, npc)
+  local zones = D.SpawnZones(spawns, npc)
   if #zones == 0 then return end
   section(rows, "Where", #zones)
   for _, z in ipairs(zones) do
@@ -645,7 +645,7 @@ local function npcPage(id)
   page.subtitle = table.concat(bits, " · ")
 
   local rows = page.rows
-  zoneRows(rows, D.Get("npc", id, "spawns"))
+  zoneRows(rows, D.Get("npc", id, "spawns"), id)
   addSection(rows, "Starts quests", D.Get("npc", id, "questStarts"), questEntry, "Starts")
   addSection(rows, "Ends quests", D.Get("npc", id, "questEnds"), questEntry, "Ends")
 

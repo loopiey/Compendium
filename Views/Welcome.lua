@@ -7,7 +7,9 @@ local C = T.C
 local W = {}
 ns.Welcome = W
 
+W.CURSEFORGE = "https://www.curseforge.com/wow/addons/tome-of-forever"
 W.GITHUB = "https://github.com/loopiey/TomeOfForever"
+W.LINKS = { { "CurseForge", W.CURSEFORGE }, { "GitHub", W.GITHUB } }
 
 local CARDS = {
   { tab = "search", icon = ns.ICONS.search, title = "Search",
@@ -18,8 +20,8 @@ local CARDS = {
     text = "Bags, bank and mail of every character, from anywhere." },
   { tab = "prices", icon = ns.ICONS.prices, title = "Prices",
     text = "Every Auctionator scan, kept. Each item's price against its average." },
-  { link = W.GITHUB, icon = ns.ICONS.links, title = "Updates",
-    text = "Tome of Forever on GitHub: what's new, and where to report a bug." },
+  { link = W.LINKS, icon = ns.ICONS.links, title = "Updates",
+    text = "Tome of Forever on CurseForge and GitHub: new versions, and where to report a bug." },
   { tab = "settings", icon = ns.ICONS.settings, title = "Settings",
     text = "Map pins, chat links, guild sharing, AH prices, keys." },
 }
@@ -31,11 +33,14 @@ local LINE_H, MAX_REMINDERS = 22, 4
 -- one of Blizzard's popups (those are shared by the whole interface; an addon showing one can be blamed later for
 -- what Blizzard's next popup does).
 local linkBox
-function W.ShowLink(link)
+local ROW = 36
+-- links: a link, or { { label, link }, ... } (one box each)
+function W.ShowLink(links)
+  if type(links) == "string" then links = { { nil, links } } end
   if not linkBox then
     local name = ns.KEY .. "LinkBox"
     local f = CreateFrame("Frame", name, UIParent)
-    f:SetSize(440, 104)
+    f:SetWidth(480)
     f:SetPoint("CENTER", 0, 120)
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)
@@ -47,31 +52,51 @@ function W.ShowLink(link)
     local close = K.IconButton(f, "close", 22)
     close:SetPoint("TOPRIGHT", -8, -8)
     close:SetScript("OnClick", function() f:Hide() end)
-    local box = CreateFrame("EditBox", nil, f)
-    box:SetPoint("TOPLEFT", 16, -42)
-    box:SetPoint("TOPRIGHT", -16, -42)
-    box:SetHeight(28)
-    box:SetAutoFocus(false)
-    box:SetFontObject(T.Font("mono", 12.5))
-    box:SetTextColor(C.text[1], C.text[2], C.text[3])
-    box:SetTextInsets(8, 8, 0, 0)
-    T.Fill(box, C.input)
-    T.Border(box, C.accent)
-    box:SetScript("OnEscapePressed", function() f:Hide() end)
-    box:SetScript("OnEnterPressed", function() f:Hide() end)
-    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(f.link); self:HighlightText() end end)
-    local hint = T.Text(f, "regular", 11.5, C.dim)
-    hint:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -8)
-    hint:SetText("Then paste it in your browser.")
-    f.box = box
+    f.hint = T.Text(f, "regular", 11.5, C.dim)
+    f.hint:SetText("Then paste it in your browser.")
+    f.rows = {}
     table.insert(UISpecialFrames, name)   -- Escape closes it
     linkBox = f
   end
-  linkBox.link = link
-  linkBox.box:SetText(link)
-  linkBox:Show()
-  linkBox.box:SetFocus()
-  linkBox.box:HighlightText()
+  local f = linkBox
+  for i, l in ipairs(links) do
+    local r = f.rows[i]
+    if not r then
+      r = {}
+      r.label = T.Text(f, "medium", 12, C.num)
+      r.label:SetPoint("TOPLEFT", 16, -(42 + (i - 1) * ROW) - 7)
+      local box = CreateFrame("EditBox", nil, f)
+      box:SetPoint("TOPLEFT", 104, -(42 + (i - 1) * ROW))
+      box:SetPoint("RIGHT", -16, 0)
+      box:SetHeight(28)
+      box:SetAutoFocus(false)
+      box:SetFontObject(T.Font("mono", 12))
+      box:SetTextColor(C.text[1], C.text[2], C.text[3])
+      box:SetTextInsets(8, 8, 0, 0)
+      T.Fill(box, C.input)
+      box.edges = T.Border(box, C.chip)
+      box:SetScript("OnEscapePressed", function() f:Hide() end)
+      box:SetScript("OnEnterPressed", function() f:Hide() end)
+      box:SetScript("OnEditFocusGained", function(self) T.SetBorder(self.edges, C.accent); self:HighlightText() end)
+      box:SetScript("OnEditFocusLost", function(self) T.SetBorder(self.edges, C.chip); self:HighlightText(0, 0) end)
+      box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(self.link); self:HighlightText() end end)
+      r.box = box
+      f.rows[i] = r
+    end
+    r.label:SetText(l[1] or "")
+    r.box.link = l[2]
+    r.box:SetText(l[2])
+    r.label:Show()
+    r.box:Show()
+  end
+  for i = #links + 1, #f.rows do f.rows[i].label:Hide(); f.rows[i].box:Hide() end
+  f.hint:ClearAllPoints()
+  f.hint:SetPoint("TOPLEFT", 16, -(42 + #links * ROW + 2))
+  f:SetHeight(42 + #links * ROW + 30)
+  f.box = f.rows[1].box
+  f:Show()
+  f.rows[1].box:SetFocus()
+  f.rows[1].box:HighlightText()
 end
 
 -- What is worth a look today: { icon, text, tab }

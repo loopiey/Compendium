@@ -1,5 +1,7 @@
 # Tome of Forever (TOF)
 
+[CurseForge](https://www.curseforge.com/wow/addons/tome-of-forever) · [GitHub](https://github.com/loopiey/TomeOfForever)
+
 *Formerly Compendium. Updating from it: delete the old `Compendium` and `Compendium_Drops` folders, and before you log in with Tome of Forever the first time, run `python tools/migrate_from_compendium.py` with the game closed to keep your Planner, bank and settings.*
 
 An in-game database for **WoW Forever**. Look up any item, NPC, object or quest without alt-tabbing to a website: where it drops, who sells it, what it is crafted from, and how much of it you already have. When someone asks in chat, answer them with real item links in two clicks.
@@ -19,6 +21,8 @@ Open it with `/db` or the minimap button.
 - quest reward
 - found in a chest or container, with the chance per opening
 - for a container (a crate, clam or lockbox): what's inside. From QuestieDB, from the CMaNGOS database for the classic ones, and from openings: TOF remembers what you got each time you open one (for the account) and shares it with your guild, whose TOF adds it up (kept apart from yours, shown as "x of n" openings). That fills in Forever's own crates that no database knows.
+
+Mobs in the split dungeons name their wing: Dire Maul East, West or North, Lower or Upper Blackrock Spire, Stratholme Live or Undead, Maraudon Orange, Purple or Inner (from the CMaNGOS database's spawn positions, see `tools/gen_wings.py`).
 
 In the lists, a mob is a dot (red if hostile, green if friendly) with a gold ring when it is elite and a silver one when it is rare; a skull marks a boss, a blue bag a vendor, a profession's icon its trainer. Alliance and Horde tags show their banner and color.
 
