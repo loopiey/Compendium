@@ -31,6 +31,7 @@ local function build()
   win.tabs:Add("search", "Search", I.search)
   win.tabs:Add("planner", "Planner", I.planner)
   win.tabs:Add("bank", "Inventory", I.bank)
+  win.tabs:Add("chars", "Characters", I.chars)
   win.tabs:Add("prices", "Prices", I.prices)
   win.tabs:Add("settings", "Settings", I.settings)
 
@@ -45,7 +46,7 @@ local function build()
 
   -- tabs: Search (search + page) or Planner, built the first time it opens
   -- Bank: bags, bank and mail of every character, as last seen (a page of its own, built on first open)
-  local plannerView, bankView, settingsView, pricesView
+  local plannerView, bankView, settingsView, pricesView, charsView
   win.tabs.onSelect = function(key)
     win.welcome:SetShown(key == "welcome")
     local planner, bank, settings, prices = key == "planner", key == "bank", key == "settings", key == "prices"
@@ -59,6 +60,12 @@ local function build()
       bankView = ns.DetailView.Create(win.body)
       bankView:SetAllPoints(win.body)
       win.bank = bankView
+    end
+    local chars = key == "chars"
+    if chars and not charsView then
+      charsView = ns.DetailView.Create(win.body)
+      charsView:SetAllPoints(win.body)
+      win.chars = charsView
     end
     if prices and not pricesView then
       pricesView = ns.DetailView.Create(win.body)
@@ -88,6 +95,12 @@ local function build()
       pricesView:SetShown(prices)
       if prices then
         if pricesView:IsCurrent("prices", 0) then pricesView:Reload() else pricesView:ShowPage("prices", 0) end
+      end
+    end
+    if charsView then
+      charsView:SetShown(chars)
+      if chars then
+        if charsView:IsCurrent("chars", 0) then charsView:Reload() else charsView:ShowPage("chars", 0) end
       end
     end
     if settingsView then
@@ -120,7 +133,7 @@ local function build()
 
   -- where you left off: the tab, and the page the Search tab showed
   local tab = ns.char.tab
-  local TABS = { welcome = true, planner = true, bank = true, prices = true, settings = true }
+  local TABS = { welcome = true, planner = true, bank = true, chars = true, prices = true, settings = true }
   win.tabs:Select(TABS[tab] and tab or "search")
   local last = ns.char.lastPage
   if type(last) == "table" and last.kind and last.id then win.detail:ShowPage(last.kind, last.id) end
@@ -197,6 +210,12 @@ function UI.ShowBank()
   if not ready() then return end
   win:Show()
   win.tabs:Select("bank")
+end
+
+function UI.ShowCharacters()
+  if not ready() then return end
+  win:Show()
+  win.tabs:Select("chars")
 end
 
 function UI.ShowPrices()

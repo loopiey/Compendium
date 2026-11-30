@@ -31,6 +31,8 @@ Core\Inventory.lua
 Core\Opened.lua
 Core\Prices.lua
 Core\Cooldowns.lua
+Core\Characters.lua
+Core\Alerts.lua
 Core\Share.lua
 Core\ChatHooks.lua
 Core\Goals.lua

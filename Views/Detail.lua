@@ -167,7 +167,7 @@ local function makeRow(list, view)
       return
     end
     if not it or (it.type ~= "entry" and it.type ~= "tree") then return end
-    if it.kind ~= "zone" then self.hl:Show() end
+    if it.kind ~= "zone" and (it.kind ~= "info" or it.onClick) then self.hl:Show() end
     if it.kind == "item" then
       K.TooltipAtCursor(self)
       GameTooltip:SetItemByID(it.id)
@@ -210,7 +210,8 @@ local function makeRow(list, view)
       end
       return
     end
-    if not it or (it.type ~= "entry" and it.type ~= "tree") or it.kind == "zone" then return end
+    if it and it.type == "entry" and it.onClick then it.onClick(); view:Reload() return end   -- a row of the page's own
+    if not it or (it.type ~= "entry" and it.type ~= "tree") or it.kind == "zone" or it.kind == "info" then return end
     if it.kind == "recipe" then view:UseRecipe(it.id) return end
     if it.kind == "item" and IsModifiedClick("CHATLINK") then
       local link = U.ItemLink(it.id)
@@ -422,6 +423,7 @@ local function updateRow(row, it, view)
     row.cols.detail:SetText(it.detail or "")
     row.cols.num:SetText(it.num or "")
     local tagColor, tagIcon = P.TagStyle(it.tag)
+    tagColor = it.tagColor or tagColor
     row.tagBox:Set(it.tag, it.tagGold or it.tag == "Vendor" or it.tag == "Drop", tagColor, tagIcon)
   end
 end

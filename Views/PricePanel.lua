@@ -1,6 +1,7 @@
 -- AH prices on an item's page, above its lists: now, the 7-day average, the 30-day range, and a chart. Each day with
 -- a price is a bar from its lowest to its highest price with a dot at the lowest; the gold line joins the lowest
--- prices day to day. Hover a day for its numbers. Ranges 7, 30 or 90 days; the panel folds to one line.
+-- prices day to day. Hover a day for its numbers. Ranges 7, 30 or 90 days; the panel folds to one line. Under the
+-- numbers, the item's price alert (Core/Alerts.lua).
 -- Data from Core/Prices.lua (every Auctionator scan). Shown only for items with recorded prices.
 local _, ns = ...
 
@@ -9,7 +10,7 @@ local C = T.C
 local PP = {}
 ns.PricePanel = PP
 
-local OPEN_H, BAR_H = 178, 30
+local OPEN_H, BAR_H = 200, 30
 local STATS_W = 230
 local RANGES = { 7, 30, 90 }
 local DOT = ns.PATH .. "Media\\Icons\\dot"
@@ -85,6 +86,54 @@ function PP.Create(parent)
   local rangeLine = line(-82, "regular", 12.5, C.num)
   local daysLine = line(-110, "regular", 11.5, C.dim)
 
+  -- the price alert: type a price, Enter; empty (or "off") takes it away
+  local item
+  local alertLabel = T.Text(body, "regular", 11.5, C.dim)
+  alertLabel:SetPoint("TOPLEFT", 20, -140)
+  alertLabel:SetText("Alert at or below")
+  local alertBox = CreateFrame("EditBox", nil, body)
+  alertBox:SetSize(84, 22)
+  alertBox:SetPoint("LEFT", alertLabel, "RIGHT", 8, 0)
+  alertBox:SetAutoFocus(false)
+  alertBox:SetMaxLetters(14)
+  alertBox:SetJustifyH("CENTER")
+  alertBox:SetFontObject(T.Font("mono", 12))
+  alertBox:SetTextInsets(4, 4, 0, 0)
+  T.Fill(alertBox, C.input)
+  alertBox.edges = T.Border(alertBox, C.chip)
+  local function showAlert()
+    local v = item and ns.Alerts.Get(item)
+    alertBox:SetText(v and R.MoneyText(v) or "off")
+    local c = v and C.accent or C.muted
+    alertBox:SetTextColor(c[1], c[2], c[3])
+  end
+  alertBox:SetScript("OnEditFocusGained", function(self)
+    T.SetBorder(self.edges, C.accent)
+    if not ns.Alerts.Get(item) then self:SetText("") end
+    self:HighlightText()
+  end)
+  alertBox:SetScript("OnEditFocusLost", function(self) T.SetBorder(self.edges, C.chip); showAlert() end)
+  alertBox:SetScript("OnEnterPressed", function(self)
+    local t = strtrim(self:GetText() or ""):lower()
+    if t == "" or t == "off" or t == "0" then
+      ns.Alerts.Set(item, nil)
+    else
+      local v = ns.Planner.ParseMoney(t)
+      if v and v > 0 then ns.Alerts.Set(item, v) end
+    end
+    self:ClearFocus()
+    showAlert()
+  end)
+  alertBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  alertBox:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Price alert", 1, 1, 1)
+    GameTooltip:AddLine("When a scan finds this item at or below this price, TOF says so in chat and on the Welcome "
+      .. "page. Type 3g, 2g 50s or 75s, then Enter. Empty: no alert.", 0.6, 0.64, 0.7, true)
+    GameTooltip:Show()
+  end)
+  alertBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
   -----------------------------------------------------------------------------------------------------------------
   -- the chart
   -----------------------------------------------------------------------------------------------------------------
@@ -144,7 +193,7 @@ function PP.Create(parent)
     return h
   end
 
-  local item, sum, daily, shownMarket
+  local sum, daily, shownMarket   -- item: above, with the alert box
 
   local function draw()
     hideAll()
@@ -295,6 +344,7 @@ function PP.Create(parent)
     end
     daysLine:SetText((sum.days == 1 and "1 day" or (sum.days .. " days")) .. " · "
       .. (sum.scans == 1 and "1 scan" or (sum.scans .. " scans")) .. " in the last 14 days")
+    if not alertBox:HasFocus() then showAlert() end
     draw()
   end
 

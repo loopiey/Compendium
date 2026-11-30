@@ -17,10 +17,12 @@ ns.ICONS = {
   search = icon("INV_Misc_Spyglass_02"),
   planner = icon("INV_Misc_Note_01"),
   bank = icon("INV_Misc_Bag_08"),
+  chars = icon("INV_Misc_Head_Human_01"),
   prices = icon("INV_Misc_Coin_01"),
   map = icon("INV_Misc_Map_01"),
   dungeon = icon("Spell_Arcane_PortalIronForge"),
   links = icon("INV_Scroll_03"),
+  bug = icon("Spell_Nature_InsectSwarm"),
   vendor = "Interface\\GossipFrame\\VendorGossipIcon",   -- the game's own vendor icon
   settings = icon("Trade_Engineering"),
 }
@@ -114,7 +116,8 @@ local function help()
     .. ns.db.openModifier:lower() .. ").")
   ns.Print("/db plan  opens the Planner: everything you plan as one shopping list (add items with Add to Planner).")
   ns.Print("/db plan show|hide  the Planner tracker on your screen.  /db plan clear  empties the Planner.")
-  ns.Print("/db bank  your bags, bank and mail, on every character, as you last saw them.")
+  ns.Print("/db inv  your bags, bank and mail, on every character.")
+  ns.Print("/db chars  the Characters tab: gold, professions, raid lockouts, attunements and reputations of every character.")
   ns.Print("/db prices  the Prices tab: every item's AH price against its average, and how much is recorded.")
   ns.Print("/db settings  the Settings tab (keys: Options, Keybindings, AddOns, Tome of Forever).")
   ns.Print("/db map clear  take TOF's pins off the world map (\"Show on map\" on a page puts them there).")
@@ -168,6 +171,8 @@ local function slash(msg)
     end
   elseif cmd == "inventory" or cmd == "inv" then
     ns.UI.ShowBank()
+  elseif cmd == "chars" or cmd == "characters" or cmd == "alts" then
+    ns.UI.ShowCharacters()
   elseif cmd == "settings" or cmd == "options" or cmd == "config" then
     ns.UI.ShowSettings()
   elseif cmd == "prices" then

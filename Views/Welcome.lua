@@ -10,23 +10,35 @@ ns.Welcome = W
 W.CURSEFORGE = "https://www.curseforge.com/wow/addons/tome-of-forever"
 W.GITHUB = "https://github.com/loopiey/TomeOfForever"
 W.LINKS = { { "CurseForge", W.CURSEFORGE }, { "GitHub", W.GITHUB } }
+W.ISSUES = W.GITHUB .. "/issues"
+
+-- the versions a bug report needs
+function W.Versions()
+  local version, build = GetBuildInfo()
+  return ("Tome of Forever %s, WoW %s (%s)"):format(ns.VERSION or "?", tostring(version or "?"), tostring(build or "?"))
+end
 
 local CARDS = {
   { tab = "search", icon = ns.ICONS.search, title = "Search",
-    text = "Any item, NPC, object or quest: who drops it and how often, who sells it, what it is made from." },
+    text = "Any item, NPC, object or quest: who drops it, who sells it, what it's made from." },
   { tab = "planner", icon = ns.ICONS.planner, title = "Planner",
     text = "Everything you want to make as one shopping list: craft it, buy it or farm it." },
   { tab = "bank", icon = ns.ICONS.bank, title = "Inventory",
     text = "Bags, bank and mail of every character, from anywhere." },
+  { tab = "chars", icon = ns.ICONS.chars, title = "Characters",
+    text = "Gold, professions, lockouts, attunements and reputations of each character." },
   { tab = "prices", icon = ns.ICONS.prices, title = "Prices",
     text = "Every Auctionator scan, kept. Each item's price against its average." },
-  { link = W.LINKS, icon = ns.ICONS.links, title = "Updates",
-    text = "Tome of Forever on CurseForge and GitHub: new versions, and where to report a bug." },
   { tab = "settings", icon = ns.ICONS.settings, title = "Settings",
-    text = "Map pins, chat links, guild sharing, AH prices, keys." },
+    text = "Map pins, chat links, tooltips, reminders, guild sharing, AH prices." },
+  { link = W.LINKS, icon = ns.ICONS.links, title = "Updates",
+    text = "New versions of Tome of Forever, on CurseForge and GitHub." },
+  { bug = true, icon = ns.ICONS.bug, title = "Report a bug",
+    text = "Where to report it, and your versions to paste in." },
 }
 
-local COLS, GAP, CARD_H, MAX_W = 3, 12, 92, 780
+local GAP, CARD_H, MAX_W = 12, 96, 1000
+local function columns(w) return w >= 920 and 4 or 3 end
 local LINE_H, MAX_REMINDERS = 22, 6
 
 -- A link to copy: addons can't open a browser, so the link sits selected in a box for Ctrl+C. TOF's own box, not
@@ -34,8 +46,8 @@ local LINE_H, MAX_REMINDERS = 22, 6
 -- what Blizzard's next popup does).
 local linkBox
 local ROW = 36
--- links: a link, or { { label, link }, ... } (one box each)
-function W.ShowLink(links)
+-- links: a link, or { { label, link }, ... } (one box each); hint: the line under them
+function W.ShowLink(links, hint)
   if type(links) == "string" then links = { { nil, links } } end
   if not linkBox then
     local name = ns.KEY .. "LinkBox"
@@ -90,6 +102,7 @@ function W.ShowLink(links)
     r.box:Show()
   end
   for i = #links + 1, #f.rows do f.rows[i].label:Hide(); f.rows[i].box:Hide() end
+  f.hint:SetText(hint or "Then paste it in your browser.")
   f.hint:ClearAllPoints()
   f.hint:SetPoint("TOPLEFT", 16, -(42 + #links * ROW + 2))
   f:SetHeight(42 + #links * ROW + 30)
@@ -110,6 +123,11 @@ function W.Reminders()
     local who = hex and ns.Util.Color(hex, r.name) or r.name
     local what = #r.recipes == 1 and r.recipes[1] or (table.concat(r.recipes, ", ", 1, #r.recipes - 1) .. " and " .. r.recipes[#r.recipes])
     out[#out + 1] = { icon = ns.Pages.SkillIcon(r.skill) or ns.ICONS.planner, text = what .. " ready on " .. who .. "." }
+  end
+  for _, h in ipairs(ns.Alerts.Today()) do
+    out[#out + 1] = { icon = ns.Util.ItemIcon(h.id), open = { "item", h.id },
+      text = ("%s at %s on the %s (alert %s)."):format(ns.Recipes.ItemName(h.id) or ("Item " .. h.id), ns.Recipes.Money(h.price),
+        ns.Prices.LABEL[h.market] or "AH", ns.Recipes.Money(h.target)) }
   end
   for _, c in ipairs(ns.Inventory.Characters()) do
     local rec = c.record
@@ -167,7 +185,13 @@ function W.Create(parent, onPick)
       T.SetColor(self.title, C.text)
     end)
     card:SetScript("OnClick", function()
-      if spec.link then W.ShowLink(spec.link) else onPick(spec.tab, spec) end
+      if spec.bug then
+        W.ShowLink({ { "Report", W.ISSUES }, { "Versions", W.Versions() } }, "Paste the link in your browser, and the versions in your report.")
+      elseif spec.link then
+        W.ShowLink(spec.link)
+      else
+        onPick(spec.tab, spec)
+      end
     end)
     cards[i] = card
   end
@@ -189,7 +213,9 @@ function W.Create(parent, onPick)
     b.text:SetJustifyH("LEFT")
     b:SetScript("OnEnter", function(self) T.SetColor(self.text, C.accentHi) end)
     b:SetScript("OnLeave", function(self) T.SetColor(self.text, C.num) end)
-    b:SetScript("OnClick", function(self) if self.tab then onPick(self.tab, {}) end end)
+    b:SetScript("OnClick", function(self)
+      if self.open then ns.UI.Open(self.open[1], self.open[2]) elseif self.tab then onPick(self.tab, {}) end
+    end)
     b:Hide()
     lines[i] = b
   end
@@ -202,6 +228,7 @@ function W.Create(parent, onPick)
   local function layout()
     local w = math.min(f:GetWidth() - 40, MAX_W)
     if w <= 0 then return end
+    local COLS = columns(w)
     local rows = math.ceil(#cards / COLS)
     local cardsH = rows * CARD_H + (rows - 1) * GAP
     local remindH = shown > 0 and (20 + shown * LINE_H + 8) or 0
@@ -218,8 +245,10 @@ function W.Create(parent, onPick)
     local y = top + 64 + 14 + 30 + 22 + 28
     for i, card in ipairs(cards) do
       local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
+      local inRow = math.min(COLS, #cards - row * COLS)          -- a last row that isn't full sits in the middle
+      local shift = (COLS - inRow) * (cw + GAP) / 2
       card:ClearAllPoints()
-      card:SetPoint("TOPLEFT", f, "TOPLEFT", left + col * (cw + GAP), -(y + row * (CARD_H + GAP)))
+      card:SetPoint("TOPLEFT", f, "TOPLEFT", left + shift + col * (cw + GAP), -(y + row * (CARD_H + GAP)))
       card:SetWidth(cw)
     end
     y = y + cardsH + 24
@@ -249,7 +278,7 @@ function W.Create(parent, onPick)
       if i <= shown and r then
         b.icon:SetTexture(r.icon)
         b.text:SetText(r.text)
-        b.tab = r.tab
+        b.tab, b.open = r.tab, r.open
         b:Show()
       else
         b:Hide()

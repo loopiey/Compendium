@@ -185,7 +185,7 @@ local function onSetPrice(_, dbKey, price, available)
   local id = record(key, dbKey, price, available)
   if id then
     stamp = stamp + 1
-    ns.Fire("PRICE_RECORDED", id, key)   -- an open page of this item draws its chart again
+    ns.Fire("PRICE_RECORDED", id, key, math.floor(price))   -- an open page of this item draws its chart again; alerts
   end
 end
 

@@ -886,6 +886,218 @@ local function bankPage(_, state)
   end
   local hex = U.ClassHex(rec.class)
   page.subtitle = (hex and U.Color(hex, who) or who) .. ((rec.realm and rec.realm ~= "") and (" · " .. rec.realm) or "")
+    .. (rec.money and (" · " .. R.Money(rec.money)) or "")
+  return page
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Characters: gold, professions, raid lockouts, profession cooldowns, attunements and reputations (Core/Characters.lua)
+---------------------------------------------------------------------------------------------------------------------
+local CLASS_ICON = { WARRIOR = "INV_Sword_27", PALADIN = "INV_Hammer_01", HUNTER = "INV_Weapon_Bow_07",
+  ROGUE = "INV_ThrowingKnife_04", PRIEST = "INV_Staff_30", SHAMAN = "Spell_Nature_BloodLust", MAGE = "INV_Staff_13",
+  WARLOCK = "Spell_Nature_FaerieFire", DRUID = "Ability_Druid_Maul" }
+function P.ClassIcon(class) return (class and CLASS_ICON[class]) and gameIcon(CLASS_ICON[class]) or ns.ICONS.chars end
+
+local STANDING_COLOR = { { 0.8, 0.26, 0.22 }, { 0.8, 0.26, 0.22 }, { 0.85, 0.45, 0.15 }, { 0.9, 0.75, 0.2 },
+  { 0.3, 0.75, 0.3 }, { 0.2, 0.75, 0.55 }, { 0.25, 0.7, 0.85 }, { 0.65, 0.5, 0.95 } }
+P.KEY_ICON = gameIcon("INV_Misc_Key_03")
+
+local function who(rec, name)
+  local hex = U.ClassHex(rec and rec.class)
+  return hex and U.Color(hex, name) or name
+end
+
+-- 950, 4.2k, 12k
+local function short(n)
+  if n < 1000 then return tostring(n) end
+  local k = n / 1000
+  return (k >= 10 or k == math.floor(k)) and (math.floor(k + 0.5) .. "k") or ("%.1fk"):format(k)
+end
+
+local function skillList(rec, primaryOnly)
+  local CH = ns.Characters
+  local list = {}
+  for id, v in pairs(rec.skills or {}) do
+    local name = v[3] or CH.SKILL_NAME[id]
+    if name and (not primaryOnly or CH.PRIMARY[id]) then list[#list + 1] = { id = id, rank = v[1], max = v[2], name = name } end
+  end
+  table.sort(list, function(a, b)
+    if (CH.PRIMARY[a.id] and 1 or 0) ~= (CH.PRIMARY[b.id] and 1 or 0) then return CH.PRIMARY[a.id] ~= nil end
+    if a.rank ~= b.rank then return a.rank > b.rank end
+    return a.name < b.name
+  end)
+  return list
+end
+
+-- a character's cooldowns: { { name, at, skill } }, the transmutes as one
+local function cooldownList(rec)
+  local out, seen = {}, {}
+  for rid, at in pairs(rec.cooldowns or {}) do
+    local r = R.Get(rid)
+    if r then
+      local name = (r.name or ""):find("^Transmute") and "Transmute" or (r.name or ("Recipe " .. rid))
+      local e = seen[name]
+      if not e then e = { name = name, at = at, skill = r.skill }; seen[name] = e; out[#out + 1] = e end
+      if at < e.at then e.at = at end
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+
+local function readyText(at)
+  local left = at - time()
+  if left <= 0 then return U.Color(ns.Theme.C.green.hex, "Ready") end
+  return ns.Characters.Left(left)
+end
+
+local function infoRow(rows, t)
+  t.type, t.kind, t.id = "entry", "info", t.id or 0
+  rows[#rows + 1] = t
+  return t
+end
+
+local function allChars(rows, chars, state)
+  local CH, INV = ns.Characters, ns.Inventory
+  local missing = 0
+  for _, c in ipairs(chars) do if not c.record.seen then missing = missing + 1 end end
+  if missing > 0 then note(rows, "Log in on each character once to fill this in.") end
+
+  section(rows, "Characters", #chars, "gold on all: " .. R.Money(CH.TotalMoney()))
+  for _, c in ipairs(chars) do
+    local rec = c.record
+    local bits = {}
+    if rec.level then bits[#bits + 1] = "Level " .. rec.level end
+    for _, s in ipairs(skillList(rec, true)) do bits[#bits + 1] = s.name .. " " .. s.rank end
+    infoRow(rows, { name = who(rec, c.name), icon = P.ClassIcon(rec.class), detail = table.concat(bits, " · "),
+      num = rec.money and P.ShortMoney(rec.money) or "?",
+      tip = rec.seen and ("Seen " .. INV.Ago(rec.seen) .. ".") or "Not seen yet.",
+      onClick = function() state.char = c.key end })
+  end
+
+  -- raid lockouts: each raid once, with who is saved
+  local byRaid, raids = {}, {}
+  for _, c in ipairs(chars) do
+    for _, l in ipairs(CH.Lockouts(c.record)) do
+      local r = byRaid[l.name]
+      if not r then r = { name = l.name, resetAt = l.resetAt, who = {} }; byRaid[l.name] = r; raids[#raids + 1] = r end
+      if l.resetAt < r.resetAt then r.resetAt = l.resetAt end
+      r.who[#r.who + 1] = who(c.record, c.name) .. ((l.done and l.total) and (" " .. l.done .. "/" .. l.total) or "")
+    end
+  end
+  table.sort(raids, function(a, b) return a.resetAt < b.resetAt end)
+  section(rows, "Raid lockouts", #raids)
+  if #raids == 0 then note(rows, "None.") end
+  for _, r in ipairs(raids) do
+    infoRow(rows, { name = r.name, icon = ns.ICONS.dungeon, detail = table.concat(r.who, ", "),
+      num = CH.Left(r.resetAt - time()), tip = "Resets in " .. CH.Left(r.resetAt - time()) .. "." })
+  end
+
+  -- profession cooldowns
+  local cds = {}
+  for _, c in ipairs(chars) do
+    for _, e in ipairs(cooldownList(c.record)) do cds[#cds + 1] = { e = e, c = c } end
+  end
+  if #cds > 0 then
+    section(rows, "Profession cooldowns", #cds)
+    for _, x in ipairs(cds) do
+      infoRow(rows, { name = x.e.name, icon = P.SkillIcon(x.e.skill) or ns.ICONS.planner,
+        detail = who(x.c.record, x.c.name), num = readyText(x.e.at) })
+    end
+  end
+
+  -- attunements: who has each
+  section(rows, "Attunements and keys", #CH.ATTUNEMENTS)
+  local mine = INV.Get()
+  for _, a in ipairs(CH.ATTUNEMENTS) do
+    local names, known = {}, 0
+    for _, c in ipairs(chars) do
+      local done = CH.Attuned(c.record, a)
+      if done ~= nil then known = known + 1 end
+      if done then names[#names + 1] = who(c.record, c.name) end
+    end
+    local _, quest = CH.Attuned(mine, a)
+    rows[#rows + 1] = { type = "entry", kind = "quest", id = quest, name = a.name, icon = P.KEY_ICON,
+      detail = #names > 0 and table.concat(names, ", ") or "nobody yet", num = #names .. "/" .. known }
+  end
+end
+
+local function oneChar(rows, rec, page)
+  local CH, INV = ns.Characters, ns.Inventory
+  local name = rec.name or "?"
+  local bits = { who(rec, name) }
+  if rec.level then bits[#bits + 1] = "Level " .. rec.level end
+  if rec.money then bits[#bits + 1] = R.Money(rec.money) end
+  if rec.seen then bits[#bits + 1] = "seen " .. INV.Ago(rec.seen) end
+  page.subtitle = table.concat(bits, " · ")
+  if not rec.seen then
+    note(rows, "Log in on " .. name .. " once to fill this in.")
+    return
+  end
+
+  local skills = skillList(rec)
+  section(rows, "Professions", #skills)
+  if #skills == 0 then note(rows, "None.") end
+  for _, s in ipairs(skills) do
+    infoRow(rows, { name = s.name, icon = P.SkillIcon(s.id) or ns.ICONS.planner, num = s.rank .. "/" .. s.max })
+  end
+
+  local locks = CH.Lockouts(rec)
+  section(rows, "Raid lockouts", #locks)
+  if not rec.lockoutsTime then note(rows, "Not read yet.") elseif #locks == 0 then note(rows, "None.") end
+  for _, l in ipairs(locks) do
+    infoRow(rows, { name = l.name, icon = ns.ICONS.dungeon,
+      detail = (l.done and l.total) and (l.done .. "/" .. l.total .. " bosses") or "",
+      num = CH.Left(l.resetAt - time()), tip = "Resets in " .. CH.Left(l.resetAt - time()) .. "." })
+  end
+
+  local cds = cooldownList(rec)
+  if #cds > 0 then
+    section(rows, "Profession cooldowns", #cds)
+    for _, e in ipairs(cds) do
+      infoRow(rows, { name = e.name, icon = P.SkillIcon(e.skill) or ns.ICONS.planner, num = readyText(e.at) })
+    end
+  end
+
+  section(rows, "Attunements and keys", #CH.ATTUNEMENTS)
+  local green, dim = ns.Theme.C.green.hex, ns.Theme.C.dim.hex
+  for _, a in ipairs(CH.ATTUNEMENTS) do
+    local done, quest = CH.Attuned(rec, a)
+    local q = D.Quest and D.Quest(quest)
+    rows[#rows + 1] = { type = "entry", kind = "quest", id = quest, name = a.name, icon = P.KEY_ICON,
+      detail = q and q.name or "", num = done and U.Color(green, "Done") or U.Color(dim, "—") }
+  end
+
+  local reps = CH.Reps(rec)
+  section(rows, "Reputations", #reps)
+  if #reps == 0 then note(rows, "Not read yet.") end
+  for _, r in ipairs(reps) do
+    local c = STANDING_COLOR[r.standing] or STANDING_COLOR[4]
+    infoRow(rows, { name = r.name, detail = r.group or "", shapeData = { shape = "circle", color = c },
+      tag = CH.StandingName(r.standing), tagColor = c,
+      num = r.standing == 8 and "" or (short(r.value) .. "/" .. short(r.max)) })
+  end
+end
+
+local function charsPage(_, state)
+  local CH, INV = ns.Characters, ns.Inventory
+  CH.Read()
+  local chars = INV.Characters()
+  local sel = state.char or "all"
+  if sel ~= "all" and not INV.Get(sel) then sel = "all" end
+  local page = { kind = "chars", id = 0, title = "Characters", titleHex = "e6e8ec", rows = {}, noShare = true,
+    iconTexture = ns.ICONS.chars }
+  local rows = page.rows
+  local options = { { key = "all", label = "All" } }
+  for _, c in ipairs(chars) do options[#options + 1] = { key = c.key, label = who(c.record, c.name) } end
+  rows[#rows + 1] = { type = "filter", key = "char", value = sel, options = options,
+    onPick = function(k) state.char = k end }
+  if sel == "all" then
+    page.subtitle = #chars == 1 and "1 character" or (#chars .. " characters")
+    allChars(rows, chars, state)
+  else
+    oneChar(rows, INV.Get(sel), page)
+  end
   return page
 end
 
@@ -927,7 +1139,7 @@ end
 
 local PRICE_FILTERS = {
   { "all", "All" }, { "planner", "Planner" }, { "yours", "You have" },
-  { "below", "Below average" }, { "above", "Above average" }, { "crafts", "Your crafts" },
+  { "below", "Below average" }, { "above", "Above average" }, { "alerts", "Alerts" }, { "crafts", "Your crafts" },
 }
 
 -- What you can craft (this character's known recipes) and what it earns: the AH price of what it makes against the
@@ -1057,13 +1269,14 @@ local function pricesPage(_, state)
   local planner, owned = plannerItems(), ownedItems()
   local list, latest = {}, nil
   local made = crafts(all)
-  local counts = { all = 0, planner = 0, yours = 0, below = 0, above = 0, crafts = #made }
+  local counts = { all = 0, planner = 0, yours = 0, below = 0, above = 0, alerts = 0, crafts = #made }
+  local AL = ns.Alerts
   local filter = state.priceFilter or "all"
   for id, sum in pairs(all) do
     if sum.now then
       local change = P.Change(sum)
       local tags = { all = true, planner = planner[id], yours = owned[id],
-        below = change ~= nil and change <= BELOW, above = change ~= nil and change >= ABOVE }
+        below = change ~= nil and change <= BELOW, above = change ~= nil and change >= ABOVE, alerts = AL.Get(id) ~= nil }
       for k, on in pairs(tags) do if on then counts[k] = counts[k] + 1 end end
       if tags[filter] then
         local name = priceName(id)
@@ -1097,7 +1310,10 @@ local function pricesPage(_, state)
     return a.id < b.id
   end)
 
-  if #list == 0 then note(rows, filter == "planner" and "Nothing in the Planner has an AH price yet." or "None.") end
+  if #list == 0 then
+    note(rows, (filter == "planner" and "Nothing in the Planner has an AH price yet.")
+      or (filter == "alerts" and "No alerts. Set one on an item's AH price panel.") or "None.")
+  end
   local now = time()
   for _, e in ipairs(list) do
     local sum = e.sum
@@ -1110,8 +1326,13 @@ local function pricesPage(_, state)
       sum.text, sum.short = table.concat(bits, " · "), P.ShortMoney(sum.now)
     end
     local old = sum.at and (now - sum.at) > 2 * 86400
+    local target = AL.Get(e.id)
+    local alert = target and sum.now <= target
+    local detail = sum.text
+    if filter == "alerts" and target then detail = "alert " .. R.Money(target) .. " · " .. sum.text end
     rows[#rows + 1] = { type = "entry", kind = "item", id = e.id, name = e.name, liveName = not e.named,
-      detail = sum.text, num = sum.short, tag = old and ns.Inventory.Ago(sum.at):gsub(" ago", "") or nil }
+      detail = detail, num = sum.short, tag = (alert and "Alert") or (old and ns.Inventory.Ago(sum.at):gsub(" ago", "")) or nil,
+      tagGold = alert or nil }
   end
   return page
 end
@@ -1196,6 +1417,9 @@ local function settingsPage()
   local st = ns.Prices.Status()
   note(rows, (Auctionator and ("%d items recorded, %d seen today, about %.1f MB saved."):format(st.items, st.today, st.bytes / 1048576))
     or "Needs Auctionator.")
+  local alerts = ns.Alerts.Count()
+  note(rows, (alerts == 0 and "No price alerts." or alerts == 1 and "1 price alert." or (alerts .. " price alerts."))
+    .. " Set one on an item's AH price panel; the Prices tab lists them under Alerts.")
 
   section(rows, "Drop chances")
   note(rows, ns.Drops.Available() and "Wowhead's where QuestieDB has them (quest items), else the CMaNGOS database."
@@ -1205,7 +1429,7 @@ local function settingsPage()
 end
 
 local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage, bank = bankPage, prices = pricesPage,
-  settings = settingsPage }
+  settings = settingsPage, chars = charsPage }
 
 -- state: per page view state (craft tree open/closed, chosen recipe); kept by the view
 function P.Build(kind, id, state)

@@ -618,6 +618,8 @@ function K.ShapeFor(kind, data)
     return "square", C.teal
   elseif kind == "quest" then
     return "quest", C.accent
+  elseif kind == "info" then   -- a line of facts (Characters tab): data = { shape, color }
+    return (data and data.shape) or "circle", (data and data.color) or C.accent
   end
 end
 
