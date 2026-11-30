@@ -1,0 +1,81 @@
+-- Profession cooldowns (Mooncloth, the transmutes...): when each character's are ready again, for the Welcome page's
+-- reminders. Read from the game's cooldowns of the recipes this character knows (after its profession window was
+-- opened once), at login and when cooldowns change out of combat; kept on its inventory record so every character's
+-- show. Settings: Reminders.
+local _, ns = ...
+
+local U, R = ns.Util, ns.Recipes
+local CD = {}
+ns.Cooldowns = CD
+
+function CD.Enabled() return not (ns.db and ns.db.cooldownsOff) end
+
+local function spellCooldown(id)
+  if C_Spell and C_Spell.GetSpellCooldown then
+    local info = C_Spell.GetSpellCooldown(id)
+    if type(info) == "table" then return info.startTime, info.duration end
+    return nil
+  end
+  if GetSpellCooldown then return GetSpellCooldown(id) end
+end
+
+-- this character's known recipes that have a cooldown (a handful), found again when it learns recipes
+local cached
+local function known()
+  if not cached then
+    cached = {}
+    for rid in pairs(ns.char and ns.char.known or {}) do
+      local rec = R.Get(rid)
+      if rec and rec.cd then cached[#cached + 1] = rid end
+    end
+  end
+  return cached
+end
+
+-- note when each is ready: 0 = ready now, else the time()
+function CD.Read()
+  if InCombatLockdown and InCombatLockdown() then return end
+  local rec = ns.Inventory.Get()
+  if not rec then return end
+  local list = known()
+  if #list == 0 then return end
+  rec.cooldowns = rec.cooldowns or {}
+  local now, clock = time(), GetTime()
+  for _, rid in ipairs(list) do
+    local start, duration = spellCooldown(rid)
+    if type(start) == "number" and type(duration) == "number" and U.Readable(start) and U.Readable(duration) then
+      rec.cooldowns[rid] = (start > 0 and duration > 2) and math.floor(now + start + duration - clock) or 0
+    end
+  end
+end
+
+ns.Listen("LOADED", function()
+  ns.On("PLAYER_ENTERING_WORLD", CD.Read)
+  ns.On("SPELL_UPDATE_COOLDOWN", CD.Read)
+  ns.On("TRADE_SKILL_SHOW", CD.Read)
+  ns.Listen("KNOWN_CHANGED", function() cached = nil; CD.Read() end)
+end)
+
+-- what is ready now, per character: { { name, class, recipes = { "Mooncloth", "Transmute" }, skill }, ... }
+-- The transmutes share one cooldown: they show as one "Transmute".
+function CD.Ready()
+  local out = {}
+  if not CD.Enabled() then return out end
+  local now = time()
+  for _, c in ipairs(ns.Inventory.Characters()) do
+    local names, seen, skill = {}, {}, nil
+    for rid, at in pairs(c.record.cooldowns or {}) do
+      local rec = R.Get(rid)
+      if rec and at <= now then
+        local name = (rec.name or ""):find("^Transmute") and "Transmute" or (rec.name or ("Recipe " .. rid))
+        if not seen[name] then seen[name] = true; names[#names + 1] = name end
+        skill = skill or rec.skill
+      end
+    end
+    if #names > 0 then
+      table.sort(names)
+      out[#out + 1] = { name = c.name, class = c.class, recipes = names, skill = skill }
+    end
+  end
+  return out
+end

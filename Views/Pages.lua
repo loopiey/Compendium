@@ -895,7 +895,7 @@ end
 -- money in the narrow NOW column: whole gold from 100g up
 function P.ShortMoney(c)
   if not c then return nil end
-  if c >= 1000000 then return ("%dg"):format(math.floor(c / 10000 + 0.5)) end
+  if c >= 1000000 then return R.Money(math.floor(c / 10000 + 0.5) * 10000) end
   return R.Money(c)
 end
 
@@ -927,8 +927,37 @@ end
 
 local PRICE_FILTERS = {
   { "all", "All" }, { "planner", "Planner" }, { "yours", "You have" },
-  { "below", "Below average" }, { "above", "Above average" },
+  { "below", "Below average" }, { "above", "Above average" }, { "crafts", "Your crafts" },
 }
+
+-- What you can craft (this character's known recipes) and what it earns: the AH price of what it makes against the
+-- cheaper of vendor and AH for its materials. { id, name, named, value (sells for), cost, profit } per made item,
+-- the best of its recipes; cost and profit nil when a material has no price.
+local function crafts(all)
+  local best = {}
+  for rid in pairs(ns.char and ns.char.known or {}) do
+    local rec = R.Get(rid)
+    local out = rec and rec.out and rec.out[1]
+    local price = out and ((all[out] and all[out].now) or R.AuctionPrice(out))
+    if price then
+      local cost = 0
+      for _, r in ipairs(rec.reagents or {}) do
+        local each = R.BuyPrice(r[1])
+        if not each then cost = nil break end
+        cost = cost + each * r[2]
+      end
+      local value = math.floor(price * (rec.out[2] or 1))
+      local profit = cost and (value - cost) or nil
+      local cur = best[out]
+      if not cur or (profit or -1e12) > (cur.profit or -1e12) then
+        best[out] = { id = out, value = value, cost = cost, profit = profit, recipe = rid }
+      end
+    end
+  end
+  local list = {}
+  for _, e in pairs(best) do list[#list + 1] = e end
+  return list
+end
 local BELOW, ABOVE = -10, 10     -- percent from the 7-day average that counts as below or above it
 
 -- items in the Planner: the goals and every reagent on its shopping list
@@ -961,6 +990,45 @@ local function priceName(id)
   return n or nil
 end
 
+-- the "Your crafts" list: sorted like the others (the middle column is the profit)
+local function madeRows(page, rows, made)
+  rows[#rows + 1] = { type = "sorthead", sort = P.PriceSort(), onSort = P.SetPriceSort,
+    labels = { name = "MAKES", detail = "PROFIT: AH PRICE MINUS MATERIALS", num = "SELLS FOR" },
+    keys = { name = "name", detail = "change", num = "now" } }
+  if not next(ns.char and ns.char.known or {}) then
+    note(rows, "Open your professions once so TOF knows your recipes.")
+    return page
+  end
+  if #made == 0 then note(rows, "None of what you can make has an AH price yet.") return page end
+  for _, e in ipairs(made) do
+    local name = priceName(e.id)
+    e.name, e.named = name or ("Item #" .. e.id), name ~= nil
+  end
+  local s = P.PriceSort()
+  local function value(e)
+    if s.key == "now" then return e.value end
+    if s.key == "change" then return e.profit or -1e12 end
+    return e.name
+  end
+  table.sort(made, function(a, b)
+    local x, y = value(a), value(b)
+    if x ~= y then if s.desc then return x > y end return x < y end
+    return a.id < b.id
+  end)
+  local C = ns.Theme.C
+  for _, e in ipairs(made) do
+    local detail
+    if e.profit then
+      detail = U.Color((e.profit >= 0 and C.green or C.red).hex, R.SignedMoney(e.profit)) .. " · materials " .. R.Money(e.cost)
+    else
+      detail = U.Color(C.dim.hex, "a material has no price")
+    end
+    rows[#rows + 1] = { type = "entry", kind = "item", id = e.id, name = e.name, liveName = not e.named,
+      detail = detail, num = P.ShortMoney(e.value) }
+  end
+  return page
+end
+
 local function pricesPage(_, state)
   local PH = ns.Prices
   local page = { kind = "prices", id = 0, title = "AH prices", titleHex = "e6e8ec", rows = {}, noShare = true,
@@ -988,7 +1056,8 @@ local function pricesPage(_, state)
 
   local planner, owned = plannerItems(), ownedItems()
   local list, latest = {}, nil
-  local counts = { all = 0, planner = 0, yours = 0, below = 0, above = 0 }
+  local made = crafts(all)
+  local counts = { all = 0, planner = 0, yours = 0, below = 0, above = 0, crafts = #made }
   local filter = state.priceFilter or "all"
   for id, sum in pairs(all) do
     if sum.now then
@@ -1010,6 +1079,7 @@ local function pricesPage(_, state)
   for _, f in ipairs(PRICE_FILTERS) do options[#options + 1] = { key = f[1], label = f[2], count = counts[f[1]] } end
   rows[#rows + 1] = { type = "filter", key = "prices", value = filter, options = options,
     onPick = function(k) state.priceFilter = k end }
+  if filter == "crafts" then return madeRows(page, rows, made) end
   rows[#rows + 1] = { type = "sorthead", sort = P.PriceSort(), onSort = P.SetPriceSort,
     labels = { name = "ITEM", detail = "NOW AGAINST ITS 7-DAY AVERAGE", num = "NOW" },
     keys = { name = "name", detail = "change", num = "now" } }
@@ -1103,6 +1173,16 @@ local function settingsPage()
     { { "game", "The game's" }, { "tof", "TOF's bag" } }, function(v) db.vendorIcon = v; ns.Map.Refresh() end)
   choice(rows, "Opacity", db.pinOpacity or 80,
     { { 60, "60%" }, { 80, "80%" }, { 100, "100%" } }, function(v) db.pinOpacity = v; ns.Map.Refresh() end)
+
+  section(rows, "Tooltips and money")
+  choice(rows, "TOF on item tooltips", ns.ItemTooltip.Enabled() and "on" or "off",
+    { { "on", "Shown" }, { "off", "Off" } }, function(v) db.tooltipOff = (v == "off") or nil end)
+  choice(rows, "Money", db.moneyLetters and "letters" or "coins",
+    { { "coins", "Coins" }, { "letters", "Letters (g s c)" } }, function(v) db.moneyLetters = (v == "letters") or nil end)
+
+  section(rows, "Reminders")
+  choice(rows, "Profession cooldowns", ns.Cooldowns.Enabled() and "on" or "off",
+    { { "on", "On the Welcome page" }, { "off", "Off" } }, function(v) db.cooldownsOff = (v == "off") or nil end)
 
   section(rows, "Guild")
   choice(rows, "Share crate openings", ns.Opened.Sharing() and "on" or "off",

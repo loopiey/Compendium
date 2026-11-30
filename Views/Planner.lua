@@ -191,7 +191,7 @@ local function makeRow(list, view)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(it.verdict .. ": " .. (r.why or ""), 0.88, 0.71, 0.3, true)
     if r.cost and r.lack > 0 then GameTooltip:AddLine(("Buying %d: %s"):format(r.lack, R.Money(r.cost)), 0.8, 0.82, 0.86) end
-    ns.Inventory.AddTooltipLines(r.item, function(text, cr, cg, cb) GameTooltip:AddLine(text, cr, cg, cb) end)
+    if not ns.ItemTooltip.Enabled() then ns.Inventory.AddTooltipLines(r.item, function(text, cr, cg, cb) GameTooltip:AddLine(text, cr, cg, cb) end) end
     local age = r.group ~= "vendor" and R.AuctionAge(r.item)
     if age then
       GameTooltip:AddLine("AH price seen " .. (age == 0 and "today" or age == 1 and "yesterday" or (age .. " days ago")),
@@ -284,7 +284,7 @@ local function makeGoldBox(win)
   f.label, f.box = label, box
 
   local function show()
-    box:SetText(R.Money(PL.GoldPerHour()) or "")
+    box:SetText(R.MoneyText(PL.GoldPerHour()) or "")
     box:SetTextColor(PL.IsDefaultGoldPerHour() and C.muted[1] or C.accent[1],
       PL.IsDefaultGoldPerHour() and C.muted[2] or C.accent[2], PL.IsDefaultGoldPerHour() and C.muted[3] or C.accent[3])
   end

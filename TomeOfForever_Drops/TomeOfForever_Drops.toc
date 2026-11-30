@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Tome of Forever Drops
 ## Notes: Drop chances for Tome of Forever, from the CMaNGOS classic database. Tome of Forever loads it when it needs a chance.
-## Version: 1.0.0
+## Version: 1.1.0
 ## Author: loopiey
 ## Dependencies: TomeOfForever
 ## LoadOnDemand: 1

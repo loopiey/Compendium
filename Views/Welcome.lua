@@ -27,7 +27,7 @@ local CARDS = {
 }
 
 local COLS, GAP, CARD_H, MAX_W = 3, 12, 92, 780
-local LINE_H, MAX_REMINDERS = 22, 4
+local LINE_H, MAX_REMINDERS = 22, 6
 
 -- A link to copy: addons can't open a browser, so the link sits selected in a box for Ctrl+C. TOF's own box, not
 -- one of Blizzard's popups (those are shared by the whole interface; an addon showing one can be blamed later for
@@ -104,6 +104,12 @@ function W.Reminders()
   local out = {}
   if Auctionator and ns.Prices and not ns.Prices.ScannedToday() then
     out[#out + 1] = { icon = ns.ICONS.prices, text = "No AH scan today.", tab = "prices" }
+  end
+  for _, r in ipairs(ns.Cooldowns.Ready()) do
+    local hex = ns.Util.ClassHex(r.class)
+    local who = hex and ns.Util.Color(hex, r.name) or r.name
+    local what = #r.recipes == 1 and r.recipes[1] or (table.concat(r.recipes, ", ", 1, #r.recipes - 1) .. " and " .. r.recipes[#r.recipes])
+    out[#out + 1] = { icon = ns.Pages.SkillIcon(r.skill) or ns.ICONS.planner, text = what .. " ready on " .. who .. "." }
   end
   for _, c in ipairs(ns.Inventory.Characters()) do
     local rec = c.record

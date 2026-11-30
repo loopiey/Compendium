@@ -236,6 +236,24 @@ function R.VendorOffer(itemID)
   return nil
 end
 
+-- money as shown in TOF: the game's gold, silver and copper coins (Settings: or letters). nil for nil.
+local COIN = { g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:1:0|t", s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:1:0|t", c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:1:0|t" }
+function R.Money(copper)
+  if not copper then return nil end
+  if ns.db and ns.db.moneyLetters then return R.MoneyText(copper) end
+  copper = math.floor(copper + 0.5)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  if g > 0 then return s > 0 and (g .. COIN.g .. " " .. s .. COIN.s) or (g .. COIN.g) end
+  if s > 0 then return c > 0 and (s .. COIN.s .. " " .. c .. COIN.c) or (s .. COIN.s) end
+  return c .. COIN.c
+end
+
+-- a gain or a loss: "+1g 5s", "-30s"
+function R.SignedMoney(copper)
+  if not copper then return nil end
+  return (copper < 0 and "-" or "+") .. R.Money(math.abs(copper))
+end
+
 -- the cheaper of vendor and AH, and where: price, "vendor"|"ah"
 function R.BuyPrice(itemID)
   local v, a = R.VendorPrice(itemID), R.AuctionPrice(itemID)
@@ -251,8 +269,8 @@ function R.SellPrice(itemID)
   return nil
 end
 
--- 1g 10s 5c, shortest form
-function R.Money(copper)
+-- 1g 10s 5c, shortest form: for text typed in or sent to chat (chat shows no icons)
+function R.MoneyText(copper)
   if not copper then return nil end
   copper = math.floor(copper + 0.5)
   local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100

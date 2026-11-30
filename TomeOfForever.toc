@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Tome of Forever
 ## Notes: Search items, NPCs, objects and quests: where they drop, who sells them, what they are crafted from, and a ready answer for chat. /db
-## Version: 1.0.0
+## Version: 1.1.0
 ## Author: loopiey
 ## Dependencies: QuestieDB
 ## OptionalDeps: Auctionator, Syndicator, BiSFinder
@@ -30,6 +30,7 @@ Core\Recipes.lua
 Core\Inventory.lua
 Core\Opened.lua
 Core\Prices.lua
+Core\Cooldowns.lua
 Core\Share.lua
 Core\ChatHooks.lua
 Core\Goals.lua
@@ -42,6 +43,7 @@ UI\Kit.lua
 UI\Minimap.lua
 
 Views\Pages.lua
+Views\ItemTooltip.lua
 Views\PricePanel.lua
 Views\Welcome.lua
 Views\Window.lua

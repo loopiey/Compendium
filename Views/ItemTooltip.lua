@@ -1,0 +1,89 @@
+-- TOF's lines on the game's item tooltips (bags, bank, the auction house, loot, chat links): what the Planner needs,
+-- which of your other characters hold it, its AH 7-day average, what vendors sell it for. Settings: Tooltips.
+-- Added after the game fills the tooltip (TooltipDataProcessor, or OnTooltipSetItem on older clients): nothing of
+-- Blizzard's is replaced.
+local _, ns = ...
+
+local U, R = ns.Util, ns.Recipes
+local TT = {}
+ns.ItemTooltip = TT
+
+local LABEL = { 0.88, 0.71, 0.30 }
+local VALUE = { 0.90, 0.91, 0.93 }
+local MAX_ALTS = 3
+
+function TT.Enabled() return not (ns.db and ns.db.tooltipOff) end
+
+-- what the Planner needs of each item (goals and their shopping list), built again after goals or bags change
+local needs, stale = nil, true
+local function plannerNeeds()
+  if stale or not needs then
+    needs, stale = {}, false
+    local ok, plan = pcall(ns.Planner.Build)
+    if ok and type(plan) == "table" then
+      for _, g in ipairs(plan.goals or {}) do needs[g.item] = (needs[g.item] or 0) + (g.want or 0) end
+      for _, r in ipairs(plan.rows or {}) do needs[r.item] = (needs[r.item] or 0) + (r.need or 0) end
+    end
+  end
+  return needs
+end
+for _, name in ipairs({ "GOALS_CHANGED", "INVENTORY_CHANGED", "KNOWN_CHANGED" }) do
+  ns.Listen(name, function() stale = true end)
+end
+
+-- the lines for an item: { { label, value }, ... }
+function TT.Lines(id)
+  local out = {}
+  local need = plannerNeeds()[id]
+  if need and need > 0 then out[#out + 1] = { "Planner", ("need %d · have %d"):format(need, R.Have(id)) } end
+  local alts = ns.Inventory.Alts(id)
+  if #alts > 0 then
+    local bits = {}
+    for i = 1, math.min(#alts, MAX_ALTS) do
+      local a = alts[i]
+      local hex = U.ClassHex(a.class)
+      bits[#bits + 1] = (hex and U.Color(hex, a.name) or a.name) .. " " .. a.count
+    end
+    if #alts > MAX_ALTS then bits[#bits + 1] = "+" .. (#alts - MAX_ALTS) end
+    out[#out + 1] = { "Other characters", table.concat(bits, ", ") }
+  end
+  if Auctionator and ns.Prices then
+    local sum = ns.Prices.Summary(id)
+    if sum and sum.avg7 then
+      local change = ns.Pages.Change(sum)
+      out[#out + 1] = { "AH 7-day average", R.Money(sum.avg7)
+        .. ((change and change ~= 0) and ("  now " .. ns.Pages.ChangeText(change)) or "") }
+    end
+  end
+  local price, count = R.VendorOffer(id)
+  if price then out[#out + 1] = { "Vendors sell it for", R.Money(price) .. (count > 1 and (" / " .. count) or "") } end
+  return out
+end
+
+local function add(tooltip, id)
+  if not TT.Enabled() or ns.disabled or type(id) ~= "number" or not U.Readable(id) then return end
+  local lines = TT.Lines(id)
+  if #lines == 0 then return end
+  for _, l in ipairs(lines) do
+    tooltip:AddDoubleLine("TOF · " .. l[1], l[2], LABEL[1], LABEL[2], LABEL[3], VALUE[1], VALUE[2], VALUE[3])
+  end
+  tooltip:Show()   -- size it for the new lines
+end
+TT._Add = add   -- for the test harness
+
+ns.Listen("LOADED", function()
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+      if tooltip == GameTooltip or tooltip == ItemRefTooltip then add(tooltip, data and data.id) end
+    end)
+  else
+    for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
+      if tip and tip.HookScript then
+        tip:HookScript("OnTooltipSetItem", function(self)
+          local ok, _, link = pcall(self.GetItem, self)
+          if ok and type(link) == "string" and U.Readable(link) then add(self, tonumber(link:match("item:(%d+)"))) end
+        end)
+      end
+    end
+  end
+end)

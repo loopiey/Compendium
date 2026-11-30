@@ -174,7 +174,7 @@ local function makeRow(list, view)
       if self.tagText and self.tagText ~= "" then
         GameTooltip:AddLine("Source: " .. self.tagText, 0.88, 0.71, 0.3, true)
       end
-      ns.Inventory.AddTooltipLines(it.id, function(text, r, g, b) GameTooltip:AddLine(text, r, g, b) end)
+      if not ns.ItemTooltip.Enabled() then ns.Inventory.AddTooltipLines(it.id, function(text, r, g, b) GameTooltip:AddLine(text, r, g, b) end) end
       if it.tip then GameTooltip:AddLine(it.tip, 0.6, 0.64, 0.7, true) end
       GameTooltip:Show()
     elseif it.tip then
