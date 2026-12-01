@@ -727,6 +727,11 @@ function V.Create(parent)
     local lw, lh = list:GetWidth(), list:GetHeight()
     local width = math.max(200, (lw or 0) - 44)
     list:SetData(expandNotes(visibleRows(page.rows), width), keepOffset)
+    -- rows whose columns were laid out at another width (or none yet): again at this one
+    for _, row in ipairs(list.rows) do
+      local rw = row:GetWidth()
+      if row.LayoutColumns and rw and rw >= 2 and rawget(row, "colsW") ~= rw then row.LayoutColumns() end
+    end
     if lw and lw >= 2 and lh and lh >= 2 then
       retries = 0
     elseif retries < 10 and C_Timer then

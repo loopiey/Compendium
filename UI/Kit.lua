@@ -380,7 +380,8 @@ function K.List(parent, rowHeight, factory, update)
   list.rows = {}
   list.data = {}
   list.offset = 0
-  list:SetClipsChildren(true)
+  -- No SetClipsChildren: on this client a clipping frame sized only by its anchors can go dark (blank until the window
+  -- is resized). The list shows only the rows that fit instead.
 
   local bar = CreateFrame("Slider", nil, list)
   bar:SetOrientation("VERTICAL")
@@ -401,10 +402,19 @@ function K.List(parent, rowHeight, factory, update)
   local function maxOffset() return math.max(0, #list.data - visibleCount()) end
 
   function list:Refresh()
-    -- not sized yet (made a moment ago): rows for a tall window, so there is something to show; the clip hides the rest
+    -- the rows that fit whole. Not sized yet (made a moment ago): as many as the nearest sized parent leaves room for;
+    -- the view draws again once the list has its size
     local h = self:GetHeight()
-    if not h or h < rowHeight then h = 1200 end
-    local n = math.ceil(h / rowHeight) + 1
+    if not h or h < rowHeight then
+      h = 0
+      local p = self:GetParent()
+      while p and h < rowHeight do
+        local ph = p.GetHeight and p:GetHeight() or 0
+        if ph and ph >= rowHeight * 4 then h = ph - 140 end
+        p = p.GetParent and p:GetParent() or nil
+      end
+    end
+    local n = math.max(1, math.floor(h / rowHeight))
     for i = #self.rows + 1, n do
       local row = factory(self)
       row:SetHeight(rowHeight)
@@ -484,6 +494,7 @@ function K.Columns(row, spec, gap, padLeft, padRight)
       end
     else
       tries = 0
+      row.colsW = rw
     end
     local w = (rw or 0) - padLeft - padRight
     local fixed, flex, used = 0, 0, 0   -- a column 0 wide is left out (no gap either)
