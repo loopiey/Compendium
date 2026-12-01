@@ -46,8 +46,8 @@ local LINE_H, MAX_REMINDERS = 22, 6
 -- what Blizzard's next popup does).
 local linkBox
 local ROW = 36
--- links: a link, or { { label, link }, ... } (one box each); hint: the line under them
-function W.ShowLink(links, hint)
+-- links: a link, or { { label, link }, ... } (one box each); title: the box's name (the card's)
+function W.ShowLink(links, title)
   if type(links) == "string" then links = { { nil, links } } end
   if not linkBox then
     local name = ns.KEY .. "LinkBox"
@@ -58,14 +58,11 @@ function W.ShowLink(links, hint)
     f:EnableMouse(true)
     T.Fill(f, C.panel)
     T.Border(f, C.border)
-    local title = T.Text(f, "medium", 12.5, C.sub)
-    title:SetPoint("TOPLEFT", 16, -14)
-    title:SetText("Ctrl+C copies the link")
+    f.title = T.Text(f, "semibold", 13, C.text)
+    f.title:SetPoint("TOPLEFT", 16, -14)
     local close = K.IconButton(f, "close", 22)
     close:SetPoint("TOPRIGHT", -8, -8)
     close:SetScript("OnClick", function() f:Hide() end)
-    f.hint = T.Text(f, "regular", 11.5, C.dim)
-    f.hint:SetText("Then paste it in your browser.")
     f.rows = {}
     table.insert(UISpecialFrames, name)   -- Escape closes it
     linkBox = f
@@ -102,10 +99,8 @@ function W.ShowLink(links, hint)
     r.box:Show()
   end
   for i = #links + 1, #f.rows do f.rows[i].label:Hide(); f.rows[i].box:Hide() end
-  f.hint:SetText(hint or "Then paste it in your browser.")
-  f.hint:ClearAllPoints()
-  f.hint:SetPoint("TOPLEFT", 16, -(42 + #links * ROW + 2))
-  f:SetHeight(42 + #links * ROW + 30)
+  f.title:SetText(title or ns.NAME)
+  f:SetHeight(42 + #links * ROW + 10)
   f.box = f.rows[1].box
   f:Show()
   f.rows[1].box:SetFocus()
@@ -143,6 +138,17 @@ function W.Reminders()
   end
   return out
 end
+
+-- At login (not on a reload) the reminders go to chat too. Settings: Reminders.
+function W.LoginReminders() return not (ns.db and ns.db.loginRemindersOff) end
+ns.Listen("LOADED", function()
+  ns.On("PLAYER_ENTERING_WORLD", function(_, initial)
+    if not (initial and W.LoginReminders()) then return end
+    for i, r in ipairs(W.Reminders()) do
+      if i <= MAX_REMINDERS then ns.Print(r.text) end
+    end
+  end)
+end)
 
 -- onPick(tab): a card or a reminder was clicked
 function W.Create(parent, onPick)
@@ -186,9 +192,9 @@ function W.Create(parent, onPick)
     end)
     card:SetScript("OnClick", function()
       if spec.bug then
-        W.ShowLink({ { "Report", W.ISSUES }, { "Versions", W.Versions() } }, "Paste the link in your browser, and the versions in your report.")
+        W.ShowLink({ { "Report", W.ISSUES }, { "Versions", W.Versions() } }, spec.title)
       elseif spec.link then
-        W.ShowLink(spec.link)
+        W.ShowLink(spec.link, spec.title)
       else
         onPick(spec.tab, spec)
       end

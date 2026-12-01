@@ -45,6 +45,7 @@ function PP.Create(parent)
   for i, key in ipairs(ns.Prices.MARKETS) do
     local chip = K.Chip(bar, ns.Prices.LABEL[key])
     chip:SetHeight(22)
+    chip:SetTint(C[ns.Prices.COLOR[key]])
     chip.market = key
     chip:Hide()
     mchips[i] = chip

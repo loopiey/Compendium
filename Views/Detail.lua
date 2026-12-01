@@ -18,13 +18,26 @@ local INDENT = 20
 ---------------------------------------------------------------------------------------------------------------------
 -- Rows
 ---------------------------------------------------------------------------------------------------------------------
+-- c1 and c2: two more number columns for pages that fill them (the Prices tab's averages), else 0 wide
 local ENTRY_COLUMNS = {
   { key = "icon", width = 22, frame = "iconBox" },
   { key = "name", flex = 1.3, style = "medium", size = 13 },
   { key = "detail", flex = 1.2, size = 12, color = C.sub },
+  { key = "c1", width = 0, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
+  { key = "c2", width = 0, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
   { key = "tag", width = 76, frame = "tagBox" },
   { key = "num", width = 64, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
 }
+local EXTRA_W = 92
+local TEXT_COLS = { "name", "detail", "c1", "c2", "num" }
+
+-- the extra columns on when the row has them (each row has its own copy of the columns)
+local function extraColumns(row, on)
+  local want = on and EXTRA_W or 0
+  if row.spec[4].width == want then return end
+  row.spec[4].width, row.spec[5].width = want, want
+  row.LayoutColumns()
+end
 
 -- tree columns, measured from the right edge. The source column grows with the window (it holds several tags).
 local AH_W, HAVE_W, GAP, PAD = 84, 56, 10, 12
@@ -121,7 +134,12 @@ local function makeRow(list, view)
   -- entry parts
   row.iconBox = K.IconBox(row, 22)
   row.tagBox = K.Tag(row)
-  K.Columns(row, ENTRY_COLUMNS, 10, 20, 12)
+  row.spec = {}
+  for i, col in ipairs(ENTRY_COLUMNS) do
+    row.spec[i] = {}
+    for k, v in pairs(col) do row.spec[i][k] = v end
+  end
+  K.Columns(row, row.spec, 10, 20, 12)
 
   -- section and note parts
   row.title = T.Text(row, "medium", 11, C.dim)
@@ -201,16 +219,20 @@ local function makeRow(list, view)
     if it and it.type == "section" then view:Fold(it.text) return end
     if it and it.type == "sorthead" then   -- the column under the cursor
       local x = GetCursorPosition() / self:GetEffectiveScale() - (self:GetLeft() or 0)
-      for _, key in ipairs({ "name", "detail", "num" }) do
+      for _, key in ipairs(TEXT_COLS) do
         local cx, cw = self.colX and self.colX[key], self.colW and self.colW[key]
-        if cx and cw and x >= cx - 4 and x <= cx + cw + 4 then
+        if it.keys[key] and cx and cw and cw > 0 and x >= cx - 4 and x <= cx + cw + 4 then
           if it.onSort then it.onSort(it.keys[key]); view:Reload() end
           return
         end
       end
       return
     end
-    if it and it.type == "entry" and it.onClick then it.onClick(); view:Reload() return end   -- a row of the page's own
+    if it and it.type == "entry" and it.onClick then   -- a row of the page's own; { kind, id }: another page
+      local go = it.onClick()
+      if type(go) == "table" then view:ShowPage(go[1], go[2], true) else view:Reload() end
+      return
+    end
     if not it or (it.type ~= "entry" and it.type ~= "tree") or it.kind == "zone" or it.kind == "info" then return end
     if it.kind == "recipe" then view:UseRecipe(it.id) return end
     if it.kind == "item" and IsModifiedClick("CHATLINK") then
@@ -225,7 +247,7 @@ end
 local function showParts(row, mode)
   local entry, section, note, tree, head = mode == "entry", mode == "section", mode == "note", mode == "tree", mode == "treehead"
   local sortHead = mode == "sorthead"   -- drawn in the entry columns themselves, so it lays out like every row
-  for _, key in ipairs({ "name", "detail", "num" }) do row.cols[key]:SetShown(entry or sortHead) end
+  for _, key in ipairs(TEXT_COLS) do row.cols[key]:SetShown(entry or sortHead) end
   row.iconBox:SetShown(entry)
   if not entry then row.tagBox:Hide() end
   row.title:SetShown(section)
@@ -351,11 +373,12 @@ local function updateRow(row, it, view)
       end
       chip:SetLabel(opt.label)
       chip:SetCount(opt.count)
+      chip.tint = opt.tint
       chip:SetActive(opt.key == it.value)
       chip.onPick = function()
         if it.key == "drops" then P.SetDropFilter(opt.key) end
-        if it.onPick then it.onPick(opt.key) end
-        view:Reload()
+        local go = it.onPick and it.onPick(opt.key)
+        if type(go) == "table" then view:ShowPage(go[1], go[2], true) else view:Reload() end   -- { kind, id }: another page
       end
       chip:Show()
     end
@@ -364,12 +387,15 @@ local function updateRow(row, it, view)
   elseif it.type == "sorthead" then
     showParts(row, "sorthead")
     row.line:Show()
-    for _, key in ipairs({ "name", "detail", "num" }) do
+    extraColumns(row, it.labels.c1 ~= nil)
+    for _, key in ipairs(TEXT_COLS) do
       local fs = row.cols[key]
-      local active = it.sort.key == it.keys[key]
+      local label = it.labels[key]
+      local active = label and it.sort.key == it.keys[key]
       setStyle(fs, "medium", 11, active and C.accent or C.dim)
       local arrow = active and (it.sort.desc and SORT_DOWN or SORT_UP) or ""
-      fs:SetText(key == "num" and (arrow .. it.labels[key]) or (it.labels[key] .. arrow))
+      local right = key == "num" or key == "c1" or key == "c2"
+      fs:SetText(label and (right and (arrow .. label) or (label .. arrow)) or "")
     end
   elseif it.type == "treehead" then
     showParts(row, "treehead")
@@ -391,6 +417,11 @@ local function updateRow(row, it, view)
     setStyle(row.cols.name, "medium", 13, C.text)     -- this row may have been a column header before
     setStyle(row.cols.detail, "regular", 12, C.sub)
     setStyle(row.cols.num, "mono", 12, C.num)
+    setStyle(row.cols.c1, "mono", 12, C.num)
+    setStyle(row.cols.c2, "mono", 12, C.num)
+    extraColumns(row, it.c1 ~= nil or it.c2 ~= nil)
+    row.cols.c1:SetText(it.c1 or "")
+    row.cols.c2:SetText(it.c2 or "")
     local name = it.name
     if it.liveName then   -- items the data has no name for: the client's, once loaded
       local n = R.ItemName(it.id) or U.GetItemInfo(it.id)
@@ -686,11 +717,22 @@ function V.Create(parent)
     return out
   end
 
-  local function render(keepOffset)
+  -- A view made a moment ago may not have its size yet (and the game may not say when it gets it): drawn again on the
+  -- next frames until it has one.
+  local retries = 0
+  local render
+  render = function(keepOffset)
     paintHeader()
     if not page then list:SetData({}) return end
-    local width = math.max(200, list:GetWidth() - 44)
+    local lw, lh = list:GetWidth(), list:GetHeight()
+    local width = math.max(200, (lw or 0) - 44)
     list:SetData(expandNotes(visibleRows(page.rows), width), keepOffset)
+    if lw and lw >= 2 and lh and lh >= 2 then
+      retries = 0
+    elseif retries < 10 and C_Timer then
+      retries = retries + 1
+      C_Timer.After(0, function() if page then render(true) end end)
+    end
   end
 
   function f:Fold(text)
@@ -737,7 +779,7 @@ function V.Create(parent)
     load(kind, id, false)
   end
 
-  function f:IsCurrent(kind, id) return page ~= nil and page.kind == kind and page.id == id end
+  function f:IsCurrent(kind, id) return page ~= nil and page.kind == kind and (id == nil or page.id == id) end
 
   -- open or close a crafted reagent's recipe in the tree
   function f:Toggle(node)
@@ -798,6 +840,8 @@ function V.Create(parent)
   f:HookScript("OnShow", function()
     if page and stale then f:Reload() end
     C_Timer.After(0, function() if page and f:IsVisible() then render(true) end end)
+    -- once more a moment later: text in a font the game was still loading shows empty until it is set again
+    C_Timer.After(0.25, function() if page and f:IsVisible() then render(true) end end)
   end)
   f:SetScript("OnSizeChanged", function()
     if page then render(true) end

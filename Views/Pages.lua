@@ -139,7 +139,7 @@ end
 local function objectEntry(id, tag, num)
   local name = D.Name("object", id)
   if not name then return nil end
-  local zones = D.SpawnZones(D.Get("object", id, "spawns"))
+  local zones = D.SpawnZones(D.Get("object", id, "spawns"), id, "object")
   local detail
   if zones[1] then
     detail = zones[1].name or "?"
@@ -184,8 +184,8 @@ local function addSection(rows, title, ids, make, tag, hint)
   return n
 end
 
-local function zoneRows(rows, spawns, npc)
-  local zones = D.SpawnZones(spawns, npc)
+local function zoneRows(rows, spawns, id, kind)
+  local zones = D.SpawnZones(spawns, id, kind)
   if #zones == 0 then return end
   section(rows, "Where", #zones)
   for _, z in ipairs(zones) do
@@ -696,7 +696,7 @@ local function objectPage(id)
   local _, zone = D.MainZone("object", id)
   page.subtitle = zone and ("Object · " .. zone .. " · #" .. id) or ("Object · #" .. id)
   local rows = page.rows
-  zoneRows(rows, D.Get("object", id, "spawns"))
+  zoneRows(rows, D.Get("object", id, "spawns"), id, "object")
   if I.reverseReady then
     local list, seen = {}, {}
     for _, it in ipairs(I.reverse.objectHolds[id] or {}) do
@@ -972,7 +972,7 @@ local function allChars(rows, chars, state)
     infoRow(rows, { name = who(rec, c.name), icon = P.ClassIcon(rec.class), detail = table.concat(bits, " · "),
       num = rec.money and P.ShortMoney(rec.money) or "?",
       tip = rec.seen and ("Seen " .. INV.Ago(rec.seen) .. ".") or "Not seen yet.",
-      onClick = function() state.char = c.key end })
+      onClick = function() return { "chars", c.key } end })
   end
 
   -- raid lockouts: each raid once, with who is saved
@@ -1007,7 +1007,7 @@ local function allChars(rows, chars, state)
   end
 
   -- attunements: who has each
-  section(rows, "Attunements and keys", #CH.ATTUNEMENTS)
+  section(rows, "Attunements", #CH.ATTUNEMENTS)
   local mine = INV.Get()
   for _, a in ipairs(CH.ATTUNEMENTS) do
     local names, known = {}, 0
@@ -1018,7 +1018,8 @@ local function allChars(rows, chars, state)
     end
     local _, quest = CH.Attuned(mine, a)
     rows[#rows + 1] = { type = "entry", kind = "quest", id = quest, name = a.name, icon = P.KEY_ICON,
-      detail = #names > 0 and table.concat(names, ", ") or "nobody yet", num = #names .. "/" .. known }
+      detail = #names > 0 and table.concat(names, ", ") or "nobody yet", num = #names .. "/" .. known,
+      tag = a.notOut and "Not out yet" or nil }
   end
 end
 
@@ -1059,13 +1060,14 @@ local function oneChar(rows, rec, page)
     end
   end
 
-  section(rows, "Attunements and keys", #CH.ATTUNEMENTS)
+  section(rows, "Attunements", #CH.ATTUNEMENTS)
   local green, dim = ns.Theme.C.green.hex, ns.Theme.C.dim.hex
   for _, a in ipairs(CH.ATTUNEMENTS) do
     local done, quest = CH.Attuned(rec, a)
     local q = D.Quest and D.Quest(quest)
     rows[#rows + 1] = { type = "entry", kind = "quest", id = quest, name = a.name, icon = P.KEY_ICON,
-      detail = q and q.name or "", num = done and U.Color(green, "Done") or U.Color(dim, "—") }
+      detail = q and q.name or "", num = done and U.Color(green, "Done") or U.Color(dim, "—"),
+      tag = a.notOut and "Not out yet" or nil }
   end
 
   local reps = CH.Reps(rec)
@@ -1079,19 +1081,19 @@ local function oneChar(rows, rec, page)
   end
 end
 
-local function charsPage(_, state)
+-- id 0: every character; else a character's key. Picking one opens its page, so Back returns.
+local function charsPage(id, state)
   local CH, INV = ns.Characters, ns.Inventory
   CH.Read()
   local chars = INV.Characters()
-  local sel = state.char or "all"
-  if sel ~= "all" and not INV.Get(sel) then sel = "all" end
-  local page = { kind = "chars", id = 0, title = "Characters", titleHex = "e6e8ec", rows = {}, noShare = true,
+  local sel = (id ~= 0 and INV.Get(id)) and id or "all"
+  local page = { kind = "chars", id = id, title = "Characters", titleHex = "e6e8ec", rows = {}, noShare = true,
     iconTexture = ns.ICONS.chars }
   local rows = page.rows
   local options = { { key = "all", label = "All" } }
   for _, c in ipairs(chars) do options[#options + 1] = { key = c.key, label = who(c.record, c.name) } end
   rows[#rows + 1] = { type = "filter", key = "char", value = sel, options = options,
-    onPick = function(k) state.char = k end }
+    onPick = function(k) return { "chars", k == "all" and 0 or k } end }
   if sel == "all" then
     page.subtitle = #chars == 1 and "1 character" or (#chars .. " characters")
     allChars(rows, chars, state)
@@ -1255,7 +1257,9 @@ local function pricesPage(_, state)
   local markets = PH.Markets()
   if #markets > 1 then   -- which auction house
     local options = {}
-    for _, key in ipairs(markets) do options[#options + 1] = { key = key, label = PH.LABEL[key] } end
+    for _, key in ipairs(markets) do
+      options[#options + 1] = { key = key, label = PH.LABEL[key], tint = ns.Theme.C[PH.COLOR[key]] }
+    end
     rows[#rows + 1] = { type = "filter", key = "market", value = view, options = options,
       onPick = function(k) PH.SetView(k) end }
   end
@@ -1286,7 +1290,7 @@ local function pricesPage(_, state)
     end
   end
 
-  note(rows, ("%d items · last scan %s · Below and Above: %d%% or more from the 7-day average.")
+  note(rows, ("%d items · last scan %s · Change: now against the 7-day average. Below and Above: %d%% or more.")
     :format(counts.all, latest and ns.Inventory.Ago(latest) or "never", ABOVE))
   local options = {}
   for _, f in ipairs(PRICE_FILTERS) do options[#options + 1] = { key = f[1], label = f[2], count = counts[f[1]] } end
@@ -1294,13 +1298,16 @@ local function pricesPage(_, state)
     onPick = function(k) state.priceFilter = k end }
   if filter == "crafts" then return madeRows(page, rows, made) end
   rows[#rows + 1] = { type = "sorthead", sort = P.PriceSort(), onSort = P.SetPriceSort,
-    labels = { name = "ITEM", detail = "NOW AGAINST ITS 7-DAY AVERAGE", num = "NOW" },
-    keys = { name = "name", detail = "change", num = "now" } }
+    labels = { name = "ITEM", detail = "CHANGE", c1 = "7-DAY AVG", c2 = "30-DAY AVG", num = "NOW" },
+    keys = { name = "name", detail = "change", c1 = "avg7", c2 = "avg30", num = "now" } }
 
   local s = P.PriceSort()
+  local missing = s.desc and -1e12 or 1e12   -- items without one last
   local function value(e)
     if s.key == "now" then return e.sum.now end
-    if s.key == "change" then return e.change or (s.desc and -1e9 or 1e9) end   -- new items last
+    if s.key == "change" then return e.change or missing end
+    if s.key == "avg7" then return e.sum.avg7 or missing end
+    if s.key == "avg30" then return e.sum.avg30 or missing end
     return e.name
   end
   table.sort(list, function(a, b)
@@ -1318,20 +1325,17 @@ local function pricesPage(_, state)
   for _, e in ipairs(list) do
     local sum = e.sum
     if not sum.text then   -- formatted once per read of the summaries
-      local bits = { P.ChangeText(e.change) }
-      if sum.avg7 then bits[#bits + 1] = "average " .. R.Money(sum.avg7) end
-      if sum.low30 and sum.high30 and sum.high30 > sum.low30 then
-        bits[#bits + 1] = "30 days " .. R.Money(sum.low30) .. " to " .. R.Money(sum.high30)
-      end
-      sum.text, sum.short = table.concat(bits, " · "), P.ShortMoney(sum.now)
+      sum.text, sum.short = P.ChangeText(e.change), P.ShortMoney(sum.now)
+      sum.avg7Text = sum.avg7 and P.ShortMoney(sum.avg7) or U.Color(ns.Theme.C.dim.hex, "—")
+      sum.avg30Text = sum.avg30 and P.ShortMoney(sum.avg30) or U.Color(ns.Theme.C.dim.hex, "—")
     end
     local old = sum.at and (now - sum.at) > 2 * 86400
     local target = AL.Get(e.id)
     local alert = target and sum.now <= target
     local detail = sum.text
-    if filter == "alerts" and target then detail = "alert " .. R.Money(target) .. " · " .. sum.text end
+    if filter == "alerts" and target then detail = sum.text .. " · alert " .. R.Money(target) end
     rows[#rows + 1] = { type = "entry", kind = "item", id = e.id, name = e.name, liveName = not e.named,
-      detail = detail, num = sum.short, tag = (alert and "Alert") or (old and ns.Inventory.Ago(sum.at):gsub(" ago", "")) or nil,
+      detail = detail, c1 = sum.avg7Text, c2 = sum.avg30Text, num = sum.short, tag = (alert and "Alert") or (old and ns.Inventory.Ago(sum.at):gsub(" ago", "")) or nil,
       tagGold = alert or nil }
   end
   return page
@@ -1402,8 +1406,11 @@ local function settingsPage()
     { { "coins", "Coins" }, { "letters", "Letters (g s c)" } }, function(v) db.moneyLetters = (v == "letters") or nil end)
 
   section(rows, "Reminders")
+  choice(rows, "At login", ns.Welcome.LoginReminders() and "on" or "off",
+    { { "on", "In chat" }, { "off", "Off" } }, function(v) db.loginRemindersOff = (v == "off") or nil end)
   choice(rows, "Profession cooldowns", ns.Cooldowns.Enabled() and "on" or "off",
-    { { "on", "On the Welcome page" }, { "off", "Off" } }, function(v) db.cooldownsOff = (v == "off") or nil end)
+    { { "on", "Shown" }, { "off", "Off" } }, function(v) db.cooldownsOff = (v == "off") or nil end)
+  note(rows, "Reminders show on the Welcome page: no AH scan today, cooldowns ready, price alerts, mail running out.")
 
   section(rows, "Guild")
   choice(rows, "Share crate openings", ns.Opened.Sharing() and "on" or "off",

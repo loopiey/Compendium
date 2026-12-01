@@ -22,6 +22,8 @@ local function shapeTex(shape)
   return TEX .. shape
 end
 local PIN_SIZE = 18
+local VENDOR_DISK = 19   -- px: the game's vendor icon on its disk
+local MASK_ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local DOT = 0.41         -- Media/Pins/circle: the dot with its outline fills this much of the texture; halo.tga the rest
 
 local set            -- what is shown: a ns.Pins set, or nil
@@ -66,6 +68,20 @@ function Pin:OnLoad()
   self.halo = self:CreateTexture(nil, "BORDER")   -- a light disk behind a dot, not tinted
   self.halo:SetAllPoints()
   self.halo:SetTexture(TEX .. "halo")
+  -- the game's vendor icon sits on a dark disk with a gold ring, so it stands out on any map
+  self.disk = self:CreateTexture(nil, "BORDER", nil, 1)
+  self.disk:SetAllPoints()
+  self.disk:SetColorTexture(0.07, 0.08, 0.1, 0.92)
+  local mask = self:CreateMaskTexture()
+  mask:SetTexture(MASK_ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  mask:SetAllPoints(self.disk)
+  self.disk:AddMaskTexture(mask)
+  self.disk:Hide()
+  self.ring = self:CreateTexture(nil, "OVERLAY", nil, 1)
+  self.ring:SetAllPoints()
+  self.ring:SetTexture(ICONS .. "ring")
+  self.ring:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
+  self.ring:Hide()
   self.tex = self:CreateTexture(nil, "ARTWORK")
   self.tex:SetAllPoints()
   self.over = self:CreateTexture(nil, "OVERLAY")   -- the rope on a vendor's bag, in its own color
@@ -88,7 +104,18 @@ function Pin:OnAcquired(p)
   local size = (area and PN.AREA_SIZE or t.size or PIN_SIZE) * (t.fixed and 1 or PN.Scale())
   if not area and t.shape ~= "circle" then size = math.max(size, 12) end   -- a ! or ? stays readable
   if not area and t.shape == "circle" then size = size / DOT end           -- room for the halo
+  local disk = t.shape == "bag" and gameVendor()
+  if disk then size = VENDOR_DISK end
   self:SetSize(size, size)
+  self.disk:SetShown(disk)
+  self.ring:SetShown(disk)
+  self.tex:ClearAllPoints()
+  if disk then
+    self.tex:SetPoint("CENTER")
+    self.tex:SetSize(size * 0.66, size * 0.66)
+  else
+    self.tex:SetAllPoints()
+  end
   local g = area and 1.2 or (t.shape == "circle" and 1.4) or (t.shape == "bag" and 1.6) or 2.2
   self.glow:SetSize(size * g, size * g)
   self.restAlpha = PN.Alpha() * (area and 0.55 or 1)

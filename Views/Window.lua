@@ -19,6 +19,11 @@ local function relayoutNextFrame()
     K.RemeasureAll()
     ns.Fire("RELAYOUT")
   end)
+  -- and once more a moment later, for text in a font the game was still loading
+  C_Timer.After(0.25, function()
+    K.RemeasureAll()
+    ns.Fire("RELAYOUT")
+  end)
 end
 
 local function build()
@@ -100,7 +105,7 @@ local function build()
     if charsView then
       charsView:SetShown(chars)
       if chars then
-        if charsView:IsCurrent("chars", 0) then charsView:Reload() else charsView:ShowPage("chars", 0) end
+        if charsView:IsCurrent("chars") then charsView:Reload() else charsView:ShowPage("chars", 0) end
       end
     end
     if settingsView then

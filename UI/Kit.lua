@@ -160,15 +160,29 @@ function K.Chip(parent, text)
 
   function b:SetActive(on)
     self.active = on
-    if on then
+    local t = rawget(self, "tint")
+    if on and t then
+      self.bg:SetColorTexture(t[1] * 0.22, t[2] * 0.22, t[3] * 0.22)
+      T.SetBorder(self.edges, t)
+      T.SetColor(self.label, t)
+    elseif on then
       self.bg:SetColorTexture(C.accentBg[1], C.accentBg[2], C.accentBg[3])
       T.SetBorder(self.edges, C.accent)
       T.SetColor(self.label, C.accentHi)
+    elseif t then
+      self.bg:SetColorTexture(0, 0, 0, 0)
+      T.SetBorder(self.edges, { t[1] * 0.45, t[2] * 0.45, t[3] * 0.45 })
+      T.SetColor(self.label, { t[1] * 0.8, t[2] * 0.8, t[3] * 0.8 })
     else
       self.bg:SetColorTexture(0, 0, 0, 0)
       T.SetBorder(self.edges, C.chip)
       T.SetColor(self.label, C.muted)
     end
+  end
+  -- a color of its own (the auction houses: Alliance blue, Horde red, Neutral purple); nil: the theme's
+  function b:SetTint(c)
+    self.tint = c
+    self:SetActive(self.active)
   end
   function b:SetCount(n)
     if n then self.count:SetText(n) self.count:Show() else self.count:SetText(nil) self.count:Hide() end
@@ -387,7 +401,10 @@ function K.List(parent, rowHeight, factory, update)
   local function maxOffset() return math.max(0, #list.data - visibleCount()) end
 
   function list:Refresh()
-    local n = math.ceil(self:GetHeight() / rowHeight) + 1
+    -- not sized yet (made a moment ago): rows for a tall window, so there is something to show; the clip hides the rest
+    local h = self:GetHeight()
+    if not h or h < rowHeight then h = 1200 end
+    local n = math.ceil(h / rowHeight) + 1
     for i = #self.rows + 1, n do
       local row = factory(self)
       row:SetHeight(rowHeight)
@@ -469,11 +486,12 @@ function K.Columns(row, spec, gap, padLeft, padRight)
       tries = 0
     end
     local w = (rw or 0) - padLeft - padRight
-    local fixed, flex = 0, 0
+    local fixed, flex, used = 0, 0, 0   -- a column 0 wide is left out (no gap either)
     for _, col in ipairs(spec) do
       if col.width then fixed = fixed + col.width else flex = flex + (col.flex or 1) end
+      if col.width ~= 0 then used = used + 1 end
     end
-    fixed = fixed + gap * (#spec - 1)
+    fixed = fixed + gap * (used - 1)
     local per = math.max(0, w - fixed) / math.max(flex, 1)
     local x = padLeft
     if type(row.colX) ~= "table" then row.colX, row.colW = {}, {} end
@@ -486,7 +504,7 @@ function K.Columns(row, spec, gap, padLeft, padRight)
         if not col.frame then region:SetWidth(math.max(cw, 1)) end   -- frames (icon, tag) keep their own size
       end
       row.colX[col.key], row.colW[col.key] = x, cw
-      x = x + cw + gap
+      if col.width ~= 0 then x = x + cw + gap end
     end
     if row.OnColumns then row:OnColumns() end   -- things placed over the columns (sort buttons) follow them
   end

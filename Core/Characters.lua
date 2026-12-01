@@ -7,16 +7,11 @@ local U = ns.Util
 local CH = {}
 ns.Characters = CH
 
--- Attunements and keys: the quest that gives each. A pair is Alliance's and Horde's quest; Naxxramas has three
--- (Honored, Revered, Exalted with the Argent Dawn), any of them counts.
+-- Attunements: the quest that gives each; a pair is Alliance's and Horde's quest. notOut: the raid isn't on Forever
+-- yet. More to add when they come out: Blackwing Lair 7761 (Blackhand's Command), Naxxramas 9121/9122/9123.
 CH.ATTUNEMENTS = {
-  { name = "Molten Core", quests = { 7848 } },              -- Attunement to the Core
-  { name = "Onyxia's Lair", quests = { 6502, 6602 } },      -- Drakefire Amulet / Blood of the Black Dragon Champion
-  { name = "Blackwing Lair", quests = { 7761 } },           -- Blackhand's Command
-  { name = "Naxxramas", quests = { 9121, 9122, 9123 } },    -- The Dread Citadel - Naxxramas
-  { name = "Upper Blackrock Spire", quests = { 4743 } },    -- Seal of Ascension
-  { name = "Blackrock Depths", quests = { 3802 } },         -- Dark Iron Legacy (the Shadowforge Key)
-  { name = "Scholomance", quests = { 5505, 5511 } },        -- The Key to Scholomance
+  { name = "Molten Core", quests = { 7848 }, notOut = true },           -- Attunement to the Core
+  { name = "Onyxia's Lair", quests = { 6502, 6602 }, notOut = true },   -- Drakefire Amulet / Blood of the Black Dragon Champion
 }
 
 -- the professions' skill lines, by the name the skill list uses
@@ -38,13 +33,15 @@ local function me() return ns.Inventory and ns.Inventory.Get() end
 local function num(v) return type(v) == "number" and U.Readable(v) end
 local function str(v) return type(v) == "string" and U.Readable(v) and v ~= "" end
 
-local function readBasics()
+-- gold: the game says 0 while logging in and out. A 0 only counts when the money changed (PLAYER_MONEY), or as the
+-- first amount TOF hears of.
+local function readBasics(event)
   local rec = me()
   if not rec then return end
   local level = UnitLevel and UnitLevel("player")
   if num(level) and level > 0 then rec.level = level end
   local money = GetMoney and GetMoney()
-  if num(money) then rec.money = money end
+  if num(money) and (money > 0 or event == "PLAYER_MONEY" or rec.money == nil) then rec.money = money end
   rec.seen = time()
 end
 
@@ -115,22 +112,25 @@ end
 -- under a folded header aren't listed: those keep what was read before.
 local function readReps()
   local rec = me()
-  if not (rec and GetNumFactions) then return end
-  local n = GetNumFactions()
+  local CR = C_Reputation
+  local count = (CR and CR.GetNumFactions) or GetNumFactions   -- newer clients: C_Reputation only
+  local byIndex = CR and CR.GetFactionDataByIndex
+  if not (rec and count and (byIndex or GetFactionInfo)) then return end
+  local n = count()
   if not num(n) then return end
   rec.reps = rec.reps or {}
   local group
   for i = 1, n do
     local name, standing, low, high, value, header, hasRep, id
-    if GetFactionInfo then
-      local r = { GetFactionInfo(i) }
-      name, standing, low, high, value, header, hasRep, id = r[1], r[3], r[4], r[5], r[6], r[9], r[11], r[14]
-    elseif C_Reputation and C_Reputation.GetFactionDataByIndex then
-      local d = C_Reputation.GetFactionDataByIndex(i)
-      if d then
+    if byIndex then
+      local d = byIndex(i)
+      if type(d) == "table" then
         name, standing, low, high, value = d.name, d.reaction, d.currentReactionThreshold, d.nextReactionThreshold, d.currentStanding
         header, hasRep, id = d.isHeader, d.isHeaderWithRep, d.factionID
       end
+    else
+      local r = { GetFactionInfo(i) }
+      name, standing, low, high, value, header, hasRep, id = r[1], r[3], r[4], r[5], r[6], r[9], r[11], r[14]
     end
     if str(name) and U.Readable(header) and U.Readable(hasRep) then
       if header then group = name end
@@ -144,22 +144,24 @@ local function readReps()
 end
 
 -- everything that is cheap to read again; the Characters tab calls it before it shows this character
-function CH.Read()
+-- (at logout without the gold and level: the game no longer has them)
+function CH.Read(event)
   if InCombatLockdown and InCombatLockdown() then return end
-  readBasics()
+  if event ~= "PLAYER_LOGOUT" then readBasics(event) end
   readSkills()
   readReps()
   readAttunements()
 end
 
 ns.Listen("LOADED", function()
-  ns.On("PLAYER_ENTERING_WORLD", function()
-    CH.Read()
+  ns.On("PLAYER_ENTERING_WORLD", function(event)
+    CH.Read(event)
     if RequestRaidInfo then RequestRaidInfo() end   -- the game answers with UPDATE_INSTANCE_INFO
   end)
   ns.On("PLAYER_LOGOUT", CH.Read)
   ns.On("PLAYER_MONEY", readBasics)
   ns.On("PLAYER_LEVEL_UP", readBasics)
+  ns.On("BAG_UPDATE_DELAYED", readBasics)   -- after login, once the bags are in
   ns.On("UPDATE_INSTANCE_INFO", readLockouts)
   ns.On("TRADE_SKILL_SHOW", readSkills)
   ns.On("QUEST_TURNED_IN", function(_, questID)
@@ -194,7 +196,7 @@ function CH.Attuned(rec, a)
   if #a.quests == 2 and rec and rec.faction == "Horde" then quest = a.quests[2] end
   if not (rec and rec.attunedTime) then return nil, quest end
   for _, q in ipairs(a.quests) do
-    if rec.attuned and rec.attuned[q] then return true, q end
+    if rec.attuned and rec.attuned[q] then return true, quest end
   end
   return false, quest
 end

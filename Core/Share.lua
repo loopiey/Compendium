@@ -275,7 +275,7 @@ local function npcLine(id, room)
   if npc.subName and npc.subName ~= "" then head = head .. " <" .. npc.subName .. ">" end
   local lvl = D.LevelText(npc.minLevel, npc.maxLevel, npc.rank)
   if lvl then head = head .. " (" .. lvl .. ")" end
-  local zones = D.SpawnZones(D.Get("npc", id, "spawns"))
+  local zones = D.SpawnZones(D.Get("npc", id, "spawns"), id)
   local clauses = {}
   if zones[1] then
     clauses[#clauses + 1] = function()
@@ -302,7 +302,7 @@ end
 local function objectLine(id, room)
   local name = D.Name("object", id)
   if not name then return nil end
-  local zones = D.SpawnZones(D.Get("object", id, "spawns"))
+  local zones = D.SpawnZones(D.Get("object", id, "spawns"), id, "object")
   local parts = {}
   for _, z in ipairs(zones) do
     if z.name then parts[#parts + 1] = z.name .. (z.count > 1 and (" (" .. z.count .. ")") or "") end
@@ -313,7 +313,7 @@ end
 local function whereText(kind, id)
   local name = D.Name(kind, id)
   if not name then return nil end
-  local zones = D.SpawnZones(D.Get(kind, id, "spawns"))
+  local zones = D.SpawnZones(D.Get(kind, id, "spawns"), id, kind)
   local z = zones[1]
   if not z or not z.name then return name end
   local c = U.Coords(z.x, z.y)

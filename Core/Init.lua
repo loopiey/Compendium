@@ -80,7 +80,10 @@ end
 function ns.Fire(name, ...)
   local list = callbacks[name]
   if not list then return end
-  for i = 1, #list do list[i](...) end
+  for i = 1, #list do   -- one listener failing doesn't stop the others
+    local ok, err = pcall(list[i], ...)
+    if not ok then geterrorhandler()(err) end
+  end
 end
 
 function ns.Print(msg)

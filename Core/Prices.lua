@@ -22,6 +22,7 @@ PH.RAW_DAYS = 14
 PH.KEEP_DEFAULT = 90
 PH.MARKETS = { "Alliance", "Horde", "Neutral" }
 PH.LABEL = { Alliance = "Alliance AH", Horde = "Horde AH", Neutral = "Neutral AH" }
+PH.COLOR = { Alliance = "blue", Horde = "red", Neutral = "purple" }   -- theme colors
 local EPOCH = time({ year = 2020, month = 1, day = 1, hour = 0 })   -- Auctionator counts days from here too
 local SAME_SCAN = 60          -- seconds: a second write of one item within this is the same scan
 
@@ -342,7 +343,8 @@ function PH.MarketsFor(id)
   return out
 end
 
--- now (latest price), its time, avg7 (mean of each day's low over the last 7 days), low30, high30, first day seen
+-- now (latest price), its time, avg7 and avg30 (mean of each day's low over the last 7 or 30 days), low30, high30,
+-- first day seen
 function PH.Summary(id, key)
   local h = PH.History(id, key)
   if not h then return nil end
@@ -354,10 +356,11 @@ function PH.Summary(id, key)
     if not e then perDay[d] = { s[2], s[2] } else e[1], e[2] = math.min(e[1], s[2]), math.max(e[2], s[2]) end
   end
   local today = dayOf()
-  local sum, n, low, high, first = 0, 0, nil, nil, nil
+  local sum, n, sum30, n30, low, high, first = 0, 0, 0, 0, nil, nil, nil
   for d, e in pairs(perDay) do
     if d > today - 7 then sum, n = sum + e[1], n + 1 end
     if d > today - 30 then
+      sum30, n30 = sum30 + e[1], n30 + 1
       low = low and math.min(low, e[1]) or e[1]
       high = high and math.max(high, e[2]) or e[2]
     end
@@ -371,7 +374,8 @@ function PH.Summary(id, key)
   end
   local days = 0
   for _ in pairs(perDay) do days = days + 1 end
-  return { now = now, at = at, avg7 = n > 0 and math.floor(sum / n) or nil, low30 = low, high30 = high,
+  return { now = now, at = at, avg7 = n > 0 and math.floor(sum / n) or nil, avg30 = n30 > 0 and math.floor(sum30 / n30) or nil,
+    low30 = low, high30 = high,
     firstDay = first, days = days, scans = #h.samples }
 end
 

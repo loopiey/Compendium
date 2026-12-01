@@ -34,6 +34,7 @@ T.C = {
   onAccent  = rgb("17130a"),
   red       = rgb("e2564a"),
   blue      = rgb("4f8ff7"),
+  purple    = rgb("a982f2"),
   teal      = rgb("3ec4b5"),
   green     = rgb("62d26f"),
   orange    = rgb("f08a3c"),

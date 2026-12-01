@@ -32,6 +32,8 @@ local function known()
   return cached
 end
 
+local WRAP = 4294967.296
+
 -- note when each is ready: 0 = ready now, else the time()
 function CD.Read()
   if InCombatLockdown and InCombatLockdown() then return end
@@ -44,12 +46,26 @@ function CD.Read()
   for _, rid in ipairs(list) do
     local start, duration = spellCooldown(rid)
     if type(start) == "number" and type(duration) == "number" and U.Readable(start) and U.Readable(duration) then
-      rec.cooldowns[rid] = (start > 0 and duration > 2) and math.floor(now + start + duration - clock) or 0
+      -- a cooldown started before the computer was switched on comes back 2^32 ms (49.7 days) late
+      -- (then before 0: start 0 alone means no cooldown)
+      local left = 0
+      if start ~= 0 and duration > 2 then
+        if start > clock then start = start - WRAP end
+        left = start + duration - clock
+      end
+      rec.cooldowns[rid] = left > 0 and math.floor(now + left) or 0
     end
   end
 end
 
 ns.Listen("LOADED", function()
+  -- times saved before that was handled: 49.7 days too late
+  local now = time()
+  for _, rec in pairs(ns.db.inventory or {}) do
+    for rid, at in pairs(rec.cooldowns or {}) do
+      if at - now > 30 * 86400 then rec.cooldowns[rid] = math.floor(at - WRAP) end
+    end
+  end
   ns.On("PLAYER_ENTERING_WORLD", CD.Read)
   ns.On("SPELL_UPDATE_COOLDOWN", CD.Read)
   ns.On("TRADE_SKILL_SHOW", CD.Read)
