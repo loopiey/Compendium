@@ -29,6 +29,7 @@ local ENTRY_COLUMNS = {
   { key = "num", width = 64, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
 }
 local EXTRA_W = 92
+local NUM_W, NUM_WIDE = 64, 150   -- the last column; wide for a whole purse (147g 11s 88c)
 local TEXT_COLS = { "name", "detail", "c1", "c2", "num" }
 
 -- the extra columns on when the row has them (each row has its own copy of the columns)
@@ -388,6 +389,7 @@ local function updateRow(row, it, view)
     showParts(row, "sorthead")
     row.line:Show()
     extraColumns(row, it.labels.c1 ~= nil)
+    if row.spec[7].width ~= NUM_W then row.spec[7].width = NUM_W; row.LayoutColumns() end
     for _, key in ipairs(TEXT_COLS) do
       local fs = row.cols[key]
       local label = it.labels[key]
@@ -420,6 +422,8 @@ local function updateRow(row, it, view)
     setStyle(row.cols.c1, "mono", 12, C.num)
     setStyle(row.cols.c2, "mono", 12, C.num)
     extraColumns(row, it.c1 ~= nil or it.c2 ~= nil)
+    local numW = it.wideNum and NUM_WIDE or NUM_W
+    if row.spec[7].width ~= numW then row.spec[7].width = numW; row.LayoutColumns() end
     row.cols.c1:SetText(it.c1 or "")
     row.cols.c2:SetText(it.c2 or "")
     local name = it.name

@@ -886,7 +886,7 @@ local function bankPage(_, state)
   end
   local hex = U.ClassHex(rec.class)
   page.subtitle = (hex and U.Color(hex, who) or who) .. ((rec.realm and rec.realm ~= "") and (" · " .. rec.realm) or "")
-    .. (rec.money and (" · " .. R.Money(rec.money)) or "")
+    .. (rec.money and (" · " .. R.MoneyFull(rec.money)) or "")
   return page
 end
 
@@ -963,14 +963,14 @@ local function allChars(rows, chars, state)
   for _, c in ipairs(chars) do if not c.record.seen then missing = missing + 1 end end
   if missing > 0 then note(rows, "Log in on each character once to fill this in.") end
 
-  section(rows, "Characters", #chars, "gold on all: " .. R.Money(CH.TotalMoney()))
+  section(rows, "Characters", #chars, "gold on all: " .. R.MoneyFull(CH.TotalMoney()))
   for _, c in ipairs(chars) do
     local rec = c.record
     local bits = {}
     if rec.level then bits[#bits + 1] = "Level " .. rec.level end
     for _, s in ipairs(skillList(rec, true)) do bits[#bits + 1] = s.name .. " " .. s.rank end
     infoRow(rows, { name = who(rec, c.name), icon = P.ClassIcon(rec.class), detail = table.concat(bits, " · "),
-      num = rec.money and P.ShortMoney(rec.money) or "?",
+      num = rec.money and R.MoneyFull(rec.money) or "?", wideNum = true,
       tip = rec.seen and ("Seen " .. INV.Ago(rec.seen) .. ".") or "Not seen yet.",
       onClick = function() return { "chars", c.key } end })
   end
@@ -1028,7 +1028,7 @@ local function oneChar(rows, rec, page)
   local name = rec.name or "?"
   local bits = { who(rec, name) }
   if rec.level then bits[#bits + 1] = "Level " .. rec.level end
-  if rec.money then bits[#bits + 1] = R.Money(rec.money) end
+  if rec.money then bits[#bits + 1] = R.MoneyFull(rec.money) end
   if rec.seen then bits[#bits + 1] = "seen " .. INV.Ago(rec.seen) end
   page.subtitle = table.concat(bits, " · ")
   if not rec.seen then

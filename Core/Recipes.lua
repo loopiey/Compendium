@@ -248,6 +248,19 @@ function R.Money(copper)
   return c .. COIN.c
 end
 
+-- every coin, as the game shows a purse: 147g 11s 88c (characters' gold). Letters when set.
+function R.MoneyFull(copper)
+  if not copper then return nil end
+  copper = math.floor(copper + 0.5)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  local letters = ns.db and ns.db.moneyLetters
+  local parts = {}
+  if g > 0 then parts[#parts + 1] = g .. (letters and "g" or COIN.g) end
+  if s > 0 or (g > 0 and c > 0) then parts[#parts + 1] = s .. (letters and "s" or COIN.s) end
+  if c > 0 or #parts == 0 then parts[#parts + 1] = c .. (letters and "c" or COIN.c) end
+  return table.concat(parts, " ")
+end
+
 -- a gain or a loss: "+1g 5s", "-30s"
 function R.SignedMoney(copper)
   if not copper then return nil end
