@@ -11,6 +11,7 @@
 --   items = { [itemID] = packed }    older history, one compressed string per item, unpacked only when looked at:
 --     s = { t, price, qty, ... }     samples of the last RAW_DAYS days
 --     d = { day, low, high, qty, ... }  one entry per older day, up to KEEP days
+--   ever = { [itemID] = "low,high" }  the lowest and highest price ever seen, kept after its days leave
 --   folded = the day every item was last folded
 -- A new day folds the previous days into the packed strings (spread over frames, see Core/Async.lua).
 local _, ns = ...
@@ -190,10 +191,35 @@ local function onSetPrice(_, dbKey, price, available)
   end
 end
 
+-- the lowest and highest price ever seen ("low,high" in m.ever): kept when old days leave the history
+local function everOf(m, id)
+  local v = m and m.ever and m.ever[id]
+  if type(v) ~= "string" then return nil end
+  local lo, hi = v:match("^(%d+),(%d+)$")
+  return tonumber(lo), tonumber(hi)
+end
+
+local function keepEver(m, id, lo, hi)
+  if not lo then return end
+  local a, b = everOf(m, id)
+  if a then lo, hi = math.min(lo, a), math.max(hi, b) end
+  m.ever = m.ever or {}
+  m.ever[id] = ("%d,%d"):format(lo, hi)
+end
+
 -- one item: add the finished days' samples, turn samples older than RAW_DAYS into daily entries, drop old days
 local function foldItem(m, id, todayStr, today)
   local t = unpackItem(m.items[id])
   if todayStr then parseToday(todayStr, t.s) end
+  local lo, hi
+  for i = 2, #t.s, 3 do
+    local p = t.s[i]
+    lo, hi = math.min(lo or p, p), math.max(hi or p, p)
+  end
+  for i = 1, #t.d, 4 do
+    lo, hi = math.min(lo or t.d[i + 1], t.d[i + 1]), math.max(hi or t.d[i + 2], t.d[i + 2])
+  end
+  keepEver(m, id, lo, hi)
   local rawFrom, keepFrom = today - PH.RAW_DAYS, today - PH.Keep()
   local s, byDay = {}, {}
   for i = 1, #t.s, 3 do
@@ -344,7 +370,7 @@ function PH.MarketsFor(id)
 end
 
 -- now (latest price), its time, avg7 and avg30 (mean of each day's low over the last 7 or 30 days), low30, high30,
--- first day seen
+-- min and max (the lowest and highest price ever seen), first day seen
 function PH.Summary(id, key)
   local h = PH.History(id, key)
   if not h then return nil end
@@ -357,7 +383,9 @@ function PH.Summary(id, key)
   end
   local today = dayOf()
   local sum, n, sum30, n30, low, high, first = 0, 0, 0, 0, nil, nil, nil
+  local min, max = everOf(marketFor(key), id)
   for d, e in pairs(perDay) do
+    min, max = math.min(min or e[1], e[1]), math.max(max or e[2], e[2])
     if d > today - 7 then sum, n = sum + e[1], n + 1 end
     if d > today - 30 then
       sum30, n30 = sum30 + e[1], n30 + 1
@@ -375,7 +403,7 @@ function PH.Summary(id, key)
   local days = 0
   for _ in pairs(perDay) do days = days + 1 end
   return { now = now, at = at, avg7 = n > 0 and math.floor(sum / n) or nil, avg30 = n30 > 0 and math.floor(sum30 / n30) or nil,
-    low30 = low, high30 = high,
+    low30 = low, high30 = high, min = min, max = max,
     firstDay = first, days = days, scans = #h.samples }
 end
 

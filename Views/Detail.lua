@@ -18,26 +18,72 @@ local INDENT = 20
 ---------------------------------------------------------------------------------------------------------------------
 -- Rows
 ---------------------------------------------------------------------------------------------------------------------
--- c1 and c2: two more number columns for pages that fill them (the Prices tab's averages), else 0 wide
+-- c1 to c4: more number columns for pages that fill them (the Prices tab's averages, min and max), else 0 wide
 local ENTRY_COLUMNS = {
   { key = "icon", width = 22, frame = "iconBox" },
   { key = "name", flex = 1.3, style = "medium", size = 13 },
   { key = "detail", flex = 1.2, size = 12, color = C.sub },
   { key = "c1", width = 0, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
   { key = "c2", width = 0, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
+  { key = "c3", width = 0, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
+  { key = "c4", width = 0, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
   { key = "tag", width = 76, frame = "tagBox" },
   { key = "num", width = 64, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
 }
-local EXTRA_W = 130
-local NUM_W, NUM_WIDE = 64, 150   -- the last column; wide for a whole purse (147g 11s 88c)
-local TEXT_COLS = { "name", "detail", "c1", "c2", "num" }
+local NUM_W, NUM_MAX = 64, 170
+local EXTRA = { "c1", "c2", "c3", "c4" }
+local NUM_COLS = { "c1", "c2", "c3", "c4", "num" }   -- right-aligned, as wide as the page's longest text
+local RIGHT = { c1 = true, c2 = true, c3 = true, c4 = true, num = true }
+local TEXT_COLS = { "name", "detail", "c1", "c2", "c3", "c4", "num" }
 
--- the extra columns on when the row has them (each row has its own copy of the columns)
-local function extraColumns(row, on)
-  local want = on and EXTRA_W or 0
-  if row.spec[4].width == want then return end
-  row.spec[4].width, row.spec[5].width = want, want
-  row.LayoutColumns()
+-- How wide a number column's text draws: JetBrains Mono at 12 is 7.2 px a letter, a coin about 14 px. On the
+-- generous side, so money is never cut (147g 11s 88c).
+local function textWidth(s)
+  s = type(s) == "string" and s or (s ~= nil and tostring(s) or "")
+  local icons = 0
+  s = s:gsub("|T.-|t", function() icons = icons + 1 return "" end):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  return #s * 7.2 + icons * 14
+end
+
+-- Each number column as wide as its longest text on the page (and its header), so the names keep the rest.
+-- drawn(text, style, size): the width it draws at, asked for the longest text of each column only (cheap on long pages).
+local function columnWidths(rows, drawn)
+  local w, longest = {}, {}
+  for _, r in ipairs(rows) do
+    if r.type == "entry" then
+      for _, key in ipairs(NUM_COLS) do
+        local v = r[key]
+        if v ~= nil and v ~= "" then
+          local est = textWidth(v)
+          if est > (w[key] or 0) then w[key], longest[key] = est, tostring(v) end
+        end
+      end
+    elseif r.type == "sorthead" then
+      for _, key in ipairs(NUM_COLS) do
+        local label = r.labels[key]
+        if label then w[key] = math.max(w[key] or 0, #label * 7 + 16) end   -- with room for the sort arrow
+      end
+    end
+  end
+  for key, v in pairs(w) do
+    local real = longest[key] and drawn and drawn(longest[key], "mono", 12) or 0
+    w[key] = math.min(NUM_MAX, math.ceil(math.max(v, real) + 6))
+  end
+  w.num = math.max(NUM_W, w.num or 0)
+  return w
+end
+
+-- the page's column widths on this row (each row has its own copy of the columns)
+local function applyWidths(row, view)
+  local w = rawget(view, "colWidths") or {}
+  local changed = false
+  for _, col in ipairs(row.spec) do
+    if RIGHT[col.key] then
+      local want = w[col.key] or (col.key == "num" and NUM_W or 0)
+      if col.width ~= want then col.width, changed = want, true end
+    end
+  end
+  if changed then row.LayoutColumns() end
 end
 
 -- tree columns, measured from the right edge. The source column grows with the window (it holds several tags).
@@ -388,17 +434,14 @@ local function updateRow(row, it, view)
   elseif it.type == "sorthead" then
     showParts(row, "sorthead")
     row.line:Show()
-    extraColumns(row, it.labels.c1 ~= nil)
-    local headW = rawget(view, "numWide") and NUM_WIDE or NUM_W
-    if row.spec[7].width ~= headW then row.spec[7].width = headW; row.LayoutColumns() end
+    applyWidths(row, view)
     for _, key in ipairs(TEXT_COLS) do
       local fs = row.cols[key]
       local label = it.labels[key]
       local active = label and it.sort.key == it.keys[key]
       setStyle(fs, "medium", 11, active and C.accent or C.dim)
       local arrow = active and (it.sort.desc and SORT_DOWN or SORT_UP) or ""
-      local right = key == "num" or key == "c1" or key == "c2"
-      fs:SetText(label and (right and (arrow .. label) or (label .. arrow)) or "")
+      fs:SetText(label and (RIGHT[key] and (arrow .. label) or (label .. arrow)) or "")
     end
   elseif it.type == "treehead" then
     showParts(row, "treehead")
@@ -420,13 +463,11 @@ local function updateRow(row, it, view)
     setStyle(row.cols.name, "medium", 13, C.text)     -- this row may have been a column header before
     setStyle(row.cols.detail, "regular", 12, C.sub)
     setStyle(row.cols.num, "mono", 12, C.num)
-    setStyle(row.cols.c1, "mono", 12, C.num)
-    setStyle(row.cols.c2, "mono", 12, C.num)
-    extraColumns(row, it.c1 ~= nil or it.c2 ~= nil)
-    local numW = (it.wideNum or rawget(view, "numWide")) and NUM_WIDE or NUM_W
-    if row.spec[7].width ~= numW then row.spec[7].width = numW; row.LayoutColumns() end
-    row.cols.c1:SetText(it.c1 or "")
-    row.cols.c2:SetText(it.c2 or "")
+    for _, key in ipairs(EXTRA) do
+      setStyle(row.cols[key], "mono", 12, C.num)
+      row.cols[key]:SetText(it[key] or "")
+    end
+    applyWidths(row, view)
     local name = it.name
     if it.liveName then   -- items the data has no name for: the client's, once loaded
       local n = R.ItemName(it.id) or U.GetItemInfo(it.id)
@@ -649,6 +690,7 @@ function V.Create(parent)
   local list = K.List(f, ROW_H, function(l) return makeRow(l, f) end, function(row, it) updateRow(row, it, f) end)
   list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
   list:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 2)
+  f.list = list
 
   local empty = CreateFrame("Frame", nil, f)
   empty:SetAllPoints(list)
@@ -751,21 +793,20 @@ function V.Create(parent)
     if page then render(true) end
   end
 
-  -- a page whose last column holds longer text than fits (money: 147g 11s 88c) gets it wide on every row
-  local function wideNum(rows)
-    for _, r in ipairs(rows) do
-      if r.type == "entry" and type(r.num) == "string" then
-        local plain = r.num:gsub("|T.-|t", "##"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-        if #plain > 8 then return true end
-      end
-    end
-    return false
+  -- a hidden font string to measure a column's longest text with
+  local ruler = f:CreateFontString(nil, "ARTWORK")
+  ruler:Hide()
+  local function drawnWidth(text, style, size)
+    ruler:SetFontObject(T.Font(style, size))
+    ruler:SetText(text)
+    local w = ruler.GetUnboundedStringWidth and ruler:GetUnboundedStringWidth() or ruler:GetStringWidth()
+    return type(w) == "number" and w or 0
   end
 
   -- reloaded: this call is the follow-up once data arrived; it never waits again
   local function load(kind, id, keepOffset, reloaded)
     page = P.Build(kind, id, stateFor(kind, id))
-    f.numWide = page ~= nil and wideNum(page.rows) or false
+    f.colWidths = columnWidths(page and page.rows or {}, drawnWidth)
     if not page then
       page = { kind = kind, id = id, title = "Not found", titleHex = "e6e8ec", subtitle = kind .. " #" .. id,
         rows = { { type = "note", text = "QuestieDB has nothing under this ID." } }, shape = { kind = kind } }

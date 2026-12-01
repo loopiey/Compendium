@@ -1288,7 +1288,7 @@ local function pricesPage(_, state)
     end
   end
 
-  note(rows, ("%d items · last scan %s · Change: now against the 7-day average. Below and Above: %d%% or more.")
+  note(rows, ("%d items · last scan %s · Change: now against the 7-day average. Below and Above: %d%% or more. Min and Max: lowest and highest ever seen.")
     :format(counts.all, latest and ns.Inventory.Ago(latest) or "never", ABOVE))
   local options = {}
   for _, f in ipairs(PRICE_FILTERS) do options[#options + 1] = { key = f[1], label = f[2], count = counts[f[1]] } end
@@ -1296,8 +1296,8 @@ local function pricesPage(_, state)
     onPick = function(k) state.priceFilter = k end }
   if filter == "crafts" then return madeRows(page, rows, made) end
   rows[#rows + 1] = { type = "sorthead", sort = P.PriceSort(), onSort = P.SetPriceSort,
-    labels = { name = "ITEM", detail = "CHANGE", c1 = "7-DAY AVG", c2 = "30-DAY AVG", num = "NOW" },
-    keys = { name = "name", detail = "change", c1 = "avg7", c2 = "avg30", num = "now" } }
+    labels = { name = "ITEM", detail = "CHANGE", c1 = "7-DAY AVG", c2 = "30-DAY AVG", c3 = "MIN", c4 = "MAX", num = "NOW" },
+    keys = { name = "name", detail = "change", c1 = "avg7", c2 = "avg30", c3 = "min", c4 = "max", num = "now" } }
 
   local s = P.PriceSort()
   local missing = s.desc and -1e12 or 1e12   -- items without one last
@@ -1306,6 +1306,8 @@ local function pricesPage(_, state)
     if s.key == "change" then return e.change or missing end
     if s.key == "avg7" then return e.sum.avg7 or missing end
     if s.key == "avg30" then return e.sum.avg30 or missing end
+    if s.key == "min" then return e.sum.min or missing end
+    if s.key == "max" then return e.sum.max or missing end
     return e.name
   end
   table.sort(list, function(a, b)
@@ -1326,6 +1328,8 @@ local function pricesPage(_, state)
       sum.text, sum.short = P.ChangeText(e.change), P.ShortMoney(sum.now)
       sum.avg7Text = sum.avg7 and P.ShortMoney(sum.avg7) or U.Color(ns.Theme.C.dim.hex, "—")
       sum.avg30Text = sum.avg30 and P.ShortMoney(sum.avg30) or U.Color(ns.Theme.C.dim.hex, "—")
+      sum.minText = sum.min and P.ShortMoney(sum.min) or U.Color(ns.Theme.C.dim.hex, "—")
+      sum.maxText = sum.max and P.ShortMoney(sum.max) or U.Color(ns.Theme.C.dim.hex, "—")
     end
     local old = sum.at and (now - sum.at) > 2 * 86400
     local target = AL.Get(e.id)
@@ -1333,7 +1337,7 @@ local function pricesPage(_, state)
     local detail = sum.text
     if filter == "alerts" and target then detail = sum.text .. " · alert " .. R.Money(target) end
     rows[#rows + 1] = { type = "entry", kind = "item", id = e.id, name = e.name, liveName = not e.named,
-      detail = detail, c1 = sum.avg7Text, c2 = sum.avg30Text, num = sum.short, tag = (alert and "Alert") or (old and ns.Inventory.Ago(sum.at):gsub(" ago", "")) or nil,
+      detail = detail, c1 = sum.avg7Text, c2 = sum.avg30Text, c3 = sum.minText, c4 = sum.maxText, num = sum.short, tag = (alert and "Alert") or (old and ns.Inventory.Ago(sum.at):gsub(" ago", "")) or nil,
       tagGold = alert or nil }
   end
   return page
