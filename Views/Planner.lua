@@ -16,7 +16,7 @@ local COLUMNS = {
   { key = "name", flex = 1.5, style = "medium", size = 13 },
   { key = "need", width = 44, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
   { key = "have", width = 44, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
-  { key = "cost", width = 76, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
+  { key = "cost", width = 124, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
   { key = "verdict", width = 64, frame = "tag" },
   { key = "why", flex = 1.3, size = 12, color = C.sub },
 }

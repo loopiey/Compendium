@@ -236,30 +236,24 @@ function R.VendorOffer(itemID)
   return nil
 end
 
--- money as shown in TOF: the game's gold, silver and copper coins (Settings: or letters). nil for nil.
+-- money as shown in TOF: every coin, never rounded (147g 11s 88c), in the game's gold, silver and copper coins
+-- (Settings: or letters). nil for nil.
 local COIN = { g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:1:0|t", s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:1:0|t", c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:1:0|t" }
-function R.Money(copper)
-  if not copper then return nil end
-  if ns.db and ns.db.moneyLetters then return R.MoneyText(copper) end
+local LETTER = { g = "g", s = "s", c = "c" }
+local function coins(copper, marks)
   copper = math.floor(copper + 0.5)
   local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return s > 0 and (g .. COIN.g .. " " .. s .. COIN.s) or (g .. COIN.g) end
-  if s > 0 then return c > 0 and (s .. COIN.s .. " " .. c .. COIN.c) or (s .. COIN.s) end
-  return c .. COIN.c
-end
-
--- every coin, as the game shows a purse: 147g 11s 88c (characters' gold). Letters when set.
-function R.MoneyFull(copper)
-  if not copper then return nil end
-  copper = math.floor(copper + 0.5)
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  local letters = ns.db and ns.db.moneyLetters
   local parts = {}
-  if g > 0 then parts[#parts + 1] = g .. (letters and "g" or COIN.g) end
-  if s > 0 or (g > 0 and c > 0) then parts[#parts + 1] = s .. (letters and "s" or COIN.s) end
-  if c > 0 or #parts == 0 then parts[#parts + 1] = c .. (letters and "c" or COIN.c) end
+  if g > 0 then parts[#parts + 1] = g .. marks.g end
+  if s > 0 or (g > 0 and c > 0) then parts[#parts + 1] = s .. marks.s end
+  if c > 0 or #parts == 0 then parts[#parts + 1] = c .. marks.c end
   return table.concat(parts, " ")
 end
+function R.Money(copper)
+  if not copper then return nil end
+  return coins(copper, (ns.db and ns.db.moneyLetters) and LETTER or COIN)
+end
+R.MoneyFull = R.Money
 
 -- a gain or a loss: "+1g 5s", "-30s"
 function R.SignedMoney(copper)
@@ -282,14 +276,10 @@ function R.SellPrice(itemID)
   return nil
 end
 
--- 1g 10s 5c, shortest form: for text typed in or sent to chat (chat shows no icons)
+-- 1g 10s 5c, every coin in letters: for text typed in or sent to chat (chat shows no icons)
 function R.MoneyText(copper)
   if not copper then return nil end
-  copper = math.floor(copper + 0.5)
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return s > 0 and ("%dg %02ds"):format(g, s) or ("%dg"):format(g) end
-  if s > 0 then return c > 0 and ("%ds %02dc"):format(s, c) or ("%ds"):format(s) end
-  return ("%dc"):format(c)
+  return coins(copper, LETTER)
 end
 
 ---------------------------------------------------------------------------------------------------------------------

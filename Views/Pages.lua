@@ -1106,10 +1106,8 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- AH prices: every item TOF has prices for (Core/Prices.lua), against its 7-day average
 ---------------------------------------------------------------------------------------------------------------------
--- money in the narrow NOW column: whole gold from 100g up
+-- money in a column: every coin like everywhere else (the column widens to fit)
 function P.ShortMoney(c)
-  if not c then return nil end
-  if c >= 1000000 then return R.Money(math.floor(c / 10000 + 0.5) * 10000) end
   return R.Money(c)
 end
 

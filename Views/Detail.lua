@@ -28,7 +28,7 @@ local ENTRY_COLUMNS = {
   { key = "tag", width = 76, frame = "tagBox" },
   { key = "num", width = 64, style = "mono", size = 12, color = C.num, justify = "RIGHT" },
 }
-local EXTRA_W = 92
+local EXTRA_W = 130
 local NUM_W, NUM_WIDE = 64, 150   -- the last column; wide for a whole purse (147g 11s 88c)
 local TEXT_COLS = { "name", "detail", "c1", "c2", "num" }
 
@@ -41,7 +41,7 @@ local function extraColumns(row, on)
 end
 
 -- tree columns, measured from the right edge. The source column grows with the window (it holds several tags).
-local AH_W, HAVE_W, GAP, PAD = 84, 56, 10, 12
+local AH_W, HAVE_W, GAP, PAD = 130, 56, 10, 12
 local MAX_TAGS = 4
 local function tagWidth(row)
   local w = row:GetWidth()
@@ -389,7 +389,8 @@ local function updateRow(row, it, view)
     showParts(row, "sorthead")
     row.line:Show()
     extraColumns(row, it.labels.c1 ~= nil)
-    if row.spec[7].width ~= NUM_W then row.spec[7].width = NUM_W; row.LayoutColumns() end
+    local headW = rawget(view, "numWide") and NUM_WIDE or NUM_W
+    if row.spec[7].width ~= headW then row.spec[7].width = headW; row.LayoutColumns() end
     for _, key in ipairs(TEXT_COLS) do
       local fs = row.cols[key]
       local label = it.labels[key]
@@ -422,7 +423,7 @@ local function updateRow(row, it, view)
     setStyle(row.cols.c1, "mono", 12, C.num)
     setStyle(row.cols.c2, "mono", 12, C.num)
     extraColumns(row, it.c1 ~= nil or it.c2 ~= nil)
-    local numW = it.wideNum and NUM_WIDE or NUM_W
+    local numW = (it.wideNum or rawget(view, "numWide")) and NUM_WIDE or NUM_W
     if row.spec[7].width ~= numW then row.spec[7].width = numW; row.LayoutColumns() end
     row.cols.c1:SetText(it.c1 or "")
     row.cols.c2:SetText(it.c2 or "")
@@ -750,9 +751,21 @@ function V.Create(parent)
     if page then render(true) end
   end
 
+  -- a page whose last column holds longer text than fits (money: 147g 11s 88c) gets it wide on every row
+  local function wideNum(rows)
+    for _, r in ipairs(rows) do
+      if r.type == "entry" and type(r.num) == "string" then
+        local plain = r.num:gsub("|T.-|t", "##"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        if #plain > 8 then return true end
+      end
+    end
+    return false
+  end
+
   -- reloaded: this call is the follow-up once data arrived; it never waits again
   local function load(kind, id, keepOffset, reloaded)
     page = P.Build(kind, id, stateFor(kind, id))
+    f.numWide = page ~= nil and wideNum(page.rows) or false
     if not page then
       page = { kind = kind, id = id, title = "Not found", titleHex = "e6e8ec", subtitle = kind .. " #" .. id,
         rows = { { type = "note", text = "QuestieDB has nothing under this ID." } }, shape = { kind = kind } }

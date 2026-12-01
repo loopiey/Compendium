@@ -11,7 +11,7 @@ local PP = {}
 ns.PricePanel = PP
 
 local OPEN_H, BAR_H = 200, 30
-local STATS_W = 230
+local STATS_W = 270
 local RANGES = { 7, 30, 90 }
 local DOT = ns.PATH .. "Media\\Icons\\dot"
 
