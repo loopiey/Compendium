@@ -401,26 +401,42 @@ function K.List(parent, rowHeight, factory, update)
   local function visibleCount() return math.max(1, math.floor(list:GetHeight() / rowHeight)) end
   local function maxOffset() return math.max(0, #list.data - visibleCount()) end
 
+  local function place(row, i)
+    row:ClearAllPoints()
+    row:SetHeight(rowHeight)
+    row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * rowHeight)
+    row:SetPoint("TOPRIGHT", list, "TOPRIGHT", -10, -(i - 1) * rowHeight)
+  end
+
+  -- A row made or placed before the list had its size stays invisible on this client until the window is resized
+  -- (only rows made later showed). So: no rows until the list has a size, the list looks again a few times until it
+  -- has one, and every row is placed again whenever the size changes (what a resize does).
+  local waits = 0
   function list:Refresh()
-    -- the rows that fit whole. Not sized yet (made a moment ago): as many as the nearest sized parent leaves room for;
-    -- the view draws again once the list has its size
-    local h = self:GetHeight()
-    if not h or h < rowHeight then
-      h = 0
-      local p = self:GetParent()
-      while p and h < rowHeight do
-        local ph = p.GetHeight and p:GetHeight() or 0
-        if ph and ph >= rowHeight * 4 then h = ph - 140 end
-        p = p.GetParent and p:GetParent() or nil
+    local w, h = self:GetWidth(), self:GetHeight()
+    local sized = w and h and w >= 2 and h >= rowHeight
+    if not sized then
+      for _, row in ipairs(self.rows) do row:Hide() end
+      if waits < 20 and C_Timer then
+        waits = waits + 1
+        C_Timer.After(0.05, function() self:Refresh() end)
       end
+      return
     end
-    local n = math.max(1, math.floor(h / rowHeight))
+    waits = 0
+    local n = math.floor(h / rowHeight)
     for i = #self.rows + 1, n do
       local row = factory(self)
-      row:SetHeight(rowHeight)
-      row:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(i - 1) * rowHeight)
-      row:SetPoint("TOPRIGHT", self, "TOPRIGHT", -10, -(i - 1) * rowHeight)
+      place(row, i)
       self.rows[i] = row
+    end
+    local size = math.floor(w + 0.5) .. "x" .. math.floor(h + 0.5)
+    if self.placedFor ~= size then
+      self.placedFor = size
+      for i, row in ipairs(self.rows) do
+        place(row, i)
+        if row.LayoutColumns then row.LayoutColumns() end
+      end
     end
     local maxOff = maxOffset()
     if self.offset > maxOff then self.offset = maxOff end
@@ -464,6 +480,14 @@ function K.List(parent, rowHeight, factory, update)
   list:EnableMouseWheel(true)
   list:SetScript("OnMouseWheel", function(self, delta) self:SetOffset(self.offset - delta * 3) end)
   list:SetScript("OnSizeChanged", function(self) self:Refresh() end)
+  list:SetScript("OnShow", function(self)
+    waits = 0
+    self.placedFor = nil
+    self:Refresh()
+    if C_Timer then   -- and once more a moment later, should the first come too early
+      C_Timer.After(0.1, function() if self:IsVisible() then self.placedFor = nil; self:Refresh() end end)
+    end
+  end)
   return list
 end
 
