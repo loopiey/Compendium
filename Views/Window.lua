@@ -39,21 +39,26 @@ local function build()
   win.tabs:Add("chars", "Characters", I.chars)
   win.tabs:Add("prices", "Prices", I.prices)
   win.tabs:Add("settings", "Settings", I.settings)
-  -- Notifications: the bell and how many (a word would not fit beside the others at the smallest window)
-  local bellTab = win.tabs:Add("notifs", "", I.bell)
+  -- Notifications: the bell, its name and how many (in red)
+  local bellTab = win.tabs:Add("notifs", "Notifications", I.bell)
   bellTab.icon:SetTexCoord(0, 1, 0, 1)
-  bellTab:HookScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Notifications", 1, 1, 1)
-    GameTooltip:Show()
-  end)
-  bellTab:HookScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
   local function bellCount()
     local n = ns.Notify.Count()
-    win.tabs:SetLabel("notifs", n > 0 and ns.Util.Color("ff6b5e", tostring(n)) or "")
+    local count = n > 0 and ns.Util.Color("ff6b5e", tostring(n)) or nil
+    win.tabs:SetLabel("notifs", count and ("Notifications " .. count) or "Notifications", count)
   end
   bellCount()
   ns.Listen("NOTIFY_CHANGED", bellCount)
+
+  -- the room the tabs have: up to the hint and the close button. Too little for every name: icons only.
+  local function fitTabs()
+    local left, right = win.tabs:GetLeft(), win:GetRight()
+    if not left or not right then return end
+    local hint = (win.hint:IsShown() and (win.hint:GetText() or "") ~= "") and ((win.hint:GetStringWidth() or 0) + 14) or 0
+    win.tabs:Fit(right - left - 52 - hint)
+  end
+  win:HookScript("OnSizeChanged", fitTabs)
+  ns.Listen("RELAYOUT", fitTabs)
 
   win.search = ns.SearchView.Create(win.body)
   win.search:SetPoint("TOPLEFT")

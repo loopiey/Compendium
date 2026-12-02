@@ -1485,12 +1485,7 @@ local function settingsPage()
     { { "on", "Shown" }, { "off", "Hidden" } }, function(v) ns.Bell.SetShown(v == "on") end)
   choice(rows, "Bell position", ns.Bell.Locked() and "locked" or "free",
     { { "free", "Drag to move" }, { "locked", "Locked" } }, function(v) ns.Bell.SetLocked(v == "locked") end)
-  choice(rows, "At login", ns.Notify.LoginChat() and "on" or "off",
-    { { "on", "In chat" }, { "off", "Off" } }, function(v) db.loginRemindersOff = (v == "off") or nil end)
-  choice(rows, "Profession cooldowns", ns.Cooldowns.Enabled() and "on" or "off",
-    { { "on", "Shown" }, { "off", "Off" } }, function(v) db.cooldownsOff = (v == "off") or nil; ns.Notify.Changed() end)
-  note(rows, "On the Notifications tab (the bell): reagents running low, no AH scan today, cooldowns ready, price alerts, "
-    .. "mail running out. Click the bell on your screen to open it. Reagents: set them on the tab.")
+  note(rows, "What it tells you, the items you keep and buying them at vendors: on the Notifications tab.")
 
   section(rows, "Guild")
   choice(rows, "Share crate openings", ns.Opened.Sharing() and "on" or "off",
@@ -1536,31 +1531,53 @@ local function notifsPage()
       end }
   end
 
-  -- reagents: this character's class
+  local C = ns.Theme.C
+  local function keepRow(r)
+    local e = P.ItemEntry(r.id, nil, tostring(r.have))
+      or { type = "entry", kind = "item", id = r.id, name = "Item #" .. r.id, liveName = true, num = tostring(r.have) }
+    if r.below then
+      e.detail = ("in your bags %d · keep %s · tell me under %d"):format(r.have, r.keep and tostring(r.keep) or "—", r.below)
+      if r.have < r.below then e.tag, e.tagColor = "Low", { C.red[1], C.red[2], C.red[3] } end
+    else
+      e.detail = U.Color(C.dim.hex, "off · in your bags " .. r.have)
+    end
+    e.onClick = function(row) ns.ReagentPopup.Toggle(row, r.id) end
+    rows[#rows + 1] = e
+  end
+
+  -- reagents: this character's class; then the items you added
   local localized = UnitClass("player")
   local class = N.Class()
-  local reagents = N.Reagents()
-  section(rows, "Reagents to keep" .. (U.Readable(localized) and localized and (" · " .. localized) or ""), #reagents,
+  local classOnes, added = {}, {}
+  for _, r in ipairs(N.Reagents()) do
+    if r.added then added[#added + 1] = r else classOnes[#classOnes + 1] = r end
+  end
+  section(rows, "Reagents" .. (U.Readable(localized) and localized and (" · " .. localized) or ""), #classOnes,
     "click one to set it · this character only")
-  if #reagents == 0 then
+  if #classOnes == 0 then
     note(rows, (class == "HUNTER" or class == "WARRIOR") and "Your class casts nothing that uses a reagent."
       or "No reagents known for your class.")
   end
-  local C = ns.Theme.C
-  for _, r in ipairs(reagents) do
-    local e = P.ItemEntry(r.id, nil, tostring(r.have))
-      or { type = "entry", kind = "item", id = r.id, name = "Item #" .. r.id, liveName = true, num = tostring(r.have) }
-    do
-      if r.below then
-        e.detail = ("in your bags %d · keep %s · tell me under %d"):format(r.have, r.keep and tostring(r.keep) or "—", r.below)
-        if r.have < r.below then e.tag, e.tagColor = "Low", { C.red[1], C.red[2], C.red[3] } end
-      else
-        e.detail = U.Color(C.dim.hex, "off · in your bags " .. r.have)
-      end
-      e.onClick = function(row) ns.ReagentPopup.Toggle(row, r.id) end
-      rows[#rows + 1] = e
-    end
+  for _, r in ipairs(classOnes) do keepRow(r) end
+
+  section(rows, "Other items to keep", #added, "this character only")
+  for _, r in ipairs(added) do keepRow(r) end
+  rows[#rows + 1] = { type = "entry", kind = "info", id = 0, name = "Add an item", icon = "Interface\\Buttons\\UI-PlusButton-Up",
+    detail = U.Color(C.dim.hex, "food, water, arrows, poisons… anything you want to keep with you"),
+    onClick = function(row) ns.AddItemPopup.Toggle(row) end }
+
+  section(rows, "Buy at vendors")
+  choice(rows, "Buy what you keep", N.BuyMode(),
+    { { "low", "When low" }, { "always", "Always top up" }, { "off", "Off" } }, function(v) N.SetBuyMode(v) end)
+  note(rows, "When a vendor that sells it opens: enough to have \"Keep with me\". When low: only under \"Tell me under\".")
+
+  section(rows, "What TOF tells you")
+  for _, k in ipairs(N.KINDS) do
+    choice(rows, k.label, N.On(k.key) and "on" or "off", { { "on", "Shown" }, { "off", "Off" } },
+      function(v) N.SetOn(k.key, v == "on") end)
   end
+  choice(rows, "At login", N.LoginChat() and "on" or "off",
+    { { "on", "In chat" }, { "off", "Off" } }, function(v) ns.db.loginRemindersOff = (v == "off") or nil end)
   return page
 end
 

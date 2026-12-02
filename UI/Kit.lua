@@ -230,13 +230,42 @@ function K.Tabs(parent)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(28)
   bar.tabs, bar.order = {}, {}
+  -- compact: the window is too narrow for every name; the tabs show their icon (and short label), the selected one
+  -- its whole name, and a tab's name shows on hover
+  bar.compact = false
 
-  -- the width a tab needs: its label, and its icon when it has one. A font the game hasn't loaded yet measures 0:
-  -- then an estimate from the letters, so the tabs never pile up (they are measured again once it has loaded)
-  local function tabWidth(b)
-    local w = b.label:GetUnboundedStringWidth()
-    if not w or w < 4 then w = #(b.text or "") * 8 end
+  -- the width a tab needs for this text: its label, and its icon when it has one. A font the game hasn't loaded yet
+  -- measures 0: then an estimate from the letters, so the tabs never pile up (they are measured again once loaded)
+  local function tabWidth(b, text)
+    local w = 0
+    if text ~= "" then
+      b.label:SetText(text)
+      w = b.label:GetUnboundedStringWidth()
+      local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      if not w or w < 4 then w = #plain * 8 end
+    end
+    if text == "" and b.icon then return 40 end
     return math.ceil(w + 24 + (b.icon and 22 or 0))
+  end
+
+  -- what a tab shows now
+  local function shownText(self, key, b)
+    if self.compact and key ~= self.selected and b.icon then return rawget(b, "short") or "" end
+    return b.text
+  end
+
+  -- every tab's text and width, and the bar's
+  local function apply(self)
+    local total = 1
+    for _, key in ipairs(self.order) do
+      local b = self.tabs[key]
+      local text = shownText(self, key, b)
+      b:SetWidth(tabWidth(b, text))
+      b.label:SetText(text)
+      total = total + b:GetWidth() + 4
+    end
+    self:SetWidth(total)
+    return total
   end
 
   function bar:Add(key, label, icon)
@@ -254,17 +283,25 @@ function K.Tabs(parent)
     else
       b.label:SetPoint("CENTER")
     end
-    b.label:SetText(label)
-    b.text = label
-    b:SetWidth(tabWidth(b))
+    b.text, b.name = label, label
     local prev = self.order[#self.order]
     if prev then b:SetPoint("LEFT", self.tabs[prev], "RIGHT", 4, 0) else b:SetPoint("LEFT") end
     b:SetScript("OnClick", function() self:Select(key) end)
-    b:SetScript("OnEnter", function() if self.selected ~= key then T.SetColor(b.label, C.text) end end)
-    b:SetScript("OnLeave", function() if self.selected ~= key then T.SetColor(b.label, C.muted) end end)
+    b:SetScript("OnEnter", function()
+      if self.selected ~= key then T.SetColor(b.label, C.text) end
+      if self.compact and self.selected ~= key then   -- only its icon shows: its name
+        GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(b.name or "", 1, 1, 1)
+        GameTooltip:Show()
+      end
+    end)
+    b:SetScript("OnLeave", function()
+      if self.selected ~= key then T.SetColor(b.label, C.muted) end
+      if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+    end)
     self.tabs[key] = b
     self.order[#self.order + 1] = key
-    self:SetWidth(self:GetWidth() + b:GetWidth() + 4)
+    apply(self)
     self:Paint()
     return b
   end
@@ -278,7 +315,7 @@ function K.Tabs(parent)
   function bar:Paint()
     for key, b in pairs(self.tabs) do
       local on = (key == self.selected)
-      if b.external then
+      if rawget(b, "external") then
         b.paint(on)
       else
         b.bg:SetShown(on)
@@ -290,28 +327,33 @@ function K.Tabs(parent)
   function bar:Select(key)
     if not self.tabs[key] then return end
     self.selected = key
+    if self.compact then apply(self) end   -- the selected tab shows its name
     self:Paint()
     if self.onSelect then self.onSelect(key) end
   end
 
-  -- a tab's label changed (the bell's count)
-  function bar:SetLabel(key, label)
+  -- a tab's label changed (the bell's count); short: what it shows when the bar is compact
+  function bar:SetLabel(key, label, short)
     local b = self.tabs[key]
-    if not b or rawget(b, "external") or b.text == label then return end
-    b.label:SetText(label)
-    b.text = label
-    self:Remeasure()
+    if not b or rawget(b, "external") or (b.text == label and rawget(b, "short") == short) then return end
+    b.text, b.short = label, short
+    self:Fit()
   end
 
-  function bar:Remeasure()
-    local total = 1
-    for _, key in ipairs(self.order) do
-      local b = self.tabs[key]
-      b:SetWidth(tabWidth(b))
-      total = total + b:GetWidth() + 4
+  -- room: the width the bar may take (the window tells it); compact when every name doesn't fit
+  function bar:Fit(room)
+    if room then self.room = room end
+    self.compact = false
+    local full = apply(self)
+    local room = rawget(self, "room")
+    if room and full > room then
+      self.compact = true
+      apply(self)
     end
-    self:SetWidth(total)
+    self:Paint()
   end
+
+  function bar:Remeasure() self:Fit() end
   track(bar)
 
   bar:SetWidth(1)

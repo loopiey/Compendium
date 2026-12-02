@@ -251,8 +251,8 @@ function RP.Toggle(anchor, itemID)
   pop.title:SetText(((ns.Recipes.ItemName(itemID) or ("Item " .. itemID)):upper()))
   pop.keep:SetText(s and s.keep and tostring(s.keep) or "")
   pop.below:SetText(s and tostring(s.below) or "")
-  pop.hint:SetText(("%d in your bags now. A notification when you have fewer than \"Tell me under\"; "
-    .. "it says how many to buy to have \"Keep with me\"."):format(have))
+  pop.hint:SetText(("%d in your bags now. Under \"Tell me under\": a notification, and a vendor that sells it "
+    .. "sells you enough to have \"Keep with me\"."):format(have))
   pop.off:SetShown(s ~= nil)
   pop:ClearAllPoints()
   if anchor then pop:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", -12, -2) else pop:SetPoint("CENTER") end
@@ -261,4 +261,147 @@ function RP.Toggle(anchor, itemID)
   pop.keep:SetFocus()
 end
 
-function RP.Hide() if pop then pop:Hide() end end
+function RP.Hide()
+  if pop then pop:Hide() end
+  if ns.AddItemPopup then ns.AddItemPopup.Hide() end
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Add an item: type a name (or shift-click an item while the box has the cursor), pick it, then set its numbers
+---------------------------------------------------------------------------------------------------------------------
+local AP = {}
+ns.AddItemPopup = AP
+local add
+local MATCHES = 6
+
+local function results(query)
+  local out = {}
+  if not ns.Index.ready then return out, false end
+  for _, r in ipairs((ns.Index.Search(query, "item"))) do
+    if r.kind == "item" then out[#out + 1] = r.id end
+    if #out >= MATCHES then break end
+  end
+  return out, true
+end
+
+local function buildAdd(parent)
+  local p = CreateFrame("Frame", nil, parent)
+  p:SetSize(320, 112 + MATCHES * 24)
+  p:EnableMouse(true)
+  T.Fill(p, C.header)
+  T.Border(p, C.iconEdge, "OVERLAY")
+  local title = T.Text(p, "medium", 11, C.dim)
+  title:SetPoint("TOPLEFT", 14, -14)
+  title:SetText("ADD AN ITEM")
+  local close = K.IconButton(p, "close", 22)
+  close:SetPoint("TOPRIGHT", -8, -8)
+  close:SetScript("OnClick", function() p:Hide() end)
+
+  local box = CreateFrame("EditBox", nil, p)
+  box:SetHeight(26)
+  box:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
+  box:SetPoint("RIGHT", -14, 0)
+  box:SetAutoFocus(false)
+  box:SetMaxLetters(60)
+  box:SetTextInsets(8, 8, 0, 0)
+  box:SetFontObject(T.Font("regular", 13))
+  box:SetTextColor(C.text[1], C.text[2], C.text[3])
+  T.Fill(box, C.input)
+  box.edges = T.Border(box, C.chip)
+  box:SetScript("OnEditFocusGained", function(self) T.SetBorder(self.edges, C.accent) end)
+  box:SetScript("OnEditFocusLost", function(self) T.SetBorder(self.edges, C.chip) end)
+  box:SetScript("OnEscapePressed", function() p:Hide() end)
+
+  local hint = T.Text(p, "regular", 11.5, C.sub)
+  hint:SetPoint("BOTTOMLEFT", 14, 12)
+  hint:SetPoint("RIGHT", -14, 0)
+  hint:SetJustifyH("LEFT")
+  hint:SetWordWrap(true)
+
+  local function pick(id)
+    p:Hide()
+    RP.Toggle(p.anchor, id)
+  end
+  p.Pick = pick
+
+  local rowsOut = {}
+  for i = 1, MATCHES do
+    local b = CreateFrame("Button", nil, p)
+    b:SetHeight(22)
+    b:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6 - (i - 1) * 24)
+    b:SetPoint("RIGHT", -14, 0)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(C.text[1], C.text[2], C.text[3], 0.08)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(18, 18)
+    b.icon:SetPoint("LEFT", 2, 0)
+    b.text = T.Text(b, "regular", 12.5, C.text)
+    b.text:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
+    b.text:SetPoint("RIGHT", -4, 0)
+    b.text:SetJustifyH("LEFT")
+    b:SetScript("OnClick", function(self) if self.id then pick(self.id) end end)
+    b:Hide()
+    rowsOut[i] = b
+  end
+
+  local function refresh()
+    local q = box:GetText() or ""
+    local ids, ready = results(q)
+    for i, b in ipairs(rowsOut) do
+      local id = ids[i]
+      b.id = id
+      if id then
+        b.icon:SetTexture(U.ItemIcon(id))
+        b.text:SetText(ns.Notify.ItemName(id))
+        b:Show()
+      else
+        b:Hide()
+      end
+    end
+    if not ready then hint:SetText("Still reading the item names…")
+    elseif #q < 2 then hint:SetText("Type its name, or shift-click it in your bags.")
+    elseif #ids == 0 then hint:SetText("No item by that name.")
+    else hint:SetText("Click the one you keep.") end
+  end
+  box:SetScript("OnTextChanged", refresh)
+  box:SetScript("OnEnterPressed", function() if rowsOut[1].id then pick(rowsOut[1].id) end end)
+  ns.Listen("INDEX_READY", function() if p:IsShown() then refresh() end end)
+  p.box, p.refresh = box, refresh
+  p:Hide()
+  return p
+end
+
+-- a shift-clicked item while the box has the cursor: that item
+local function onInsertLink(link)
+  if not (add and add:IsShown() and add.box:HasFocus()) then return end
+  if type(link) ~= "string" or not U.Readable(link) then return end
+  local id = tonumber(link:match("item:(%d+)"))
+  if id then add.Pick(id) end
+end
+
+local hooked = false
+local function hookLinks()
+  if hooked or not hooksecurefunc then return end
+  hooked = true
+  if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", onInsertLink) end
+  if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", onInsertLink) end
+end
+
+function AP.Toggle(anchor)
+  add = add or buildAdd(ns.UI.Window())
+  if add:IsShown() then add:Hide() return end
+  if pop then pop:Hide() end
+  hookLinks()
+  ns.Index.Build()
+  add.anchor = anchor
+  add.box:SetText("")
+  add.refresh()
+  add:ClearAllPoints()
+  if anchor then add:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 12, -2) else add:SetPoint("CENTER") end
+  add:SetFrameStrata(ns.UI.PopupStrata())
+  add:Show()
+  add.box:SetFocus()
+end
+
+function AP.Hide() if add then add:Hide() end end
