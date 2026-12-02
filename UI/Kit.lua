@@ -294,6 +294,15 @@ function K.Tabs(parent)
     if self.onSelect then self.onSelect(key) end
   end
 
+  -- a tab's label changed (the bell's count)
+  function bar:SetLabel(key, label)
+    local b = self.tabs[key]
+    if not b or rawget(b, "external") or b.text == label then return end
+    b.label:SetText(label)
+    b.text = label
+    self:Remeasure()
+  end
+
   function bar:Remeasure()
     local total = 1
     for _, key in ipairs(self.order) do

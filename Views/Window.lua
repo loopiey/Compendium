@@ -39,6 +39,21 @@ local function build()
   win.tabs:Add("chars", "Characters", I.chars)
   win.tabs:Add("prices", "Prices", I.prices)
   win.tabs:Add("settings", "Settings", I.settings)
+  -- Notifications: the bell and how many (a word would not fit beside the others at the smallest window)
+  local bellTab = win.tabs:Add("notifs", "", I.bell)
+  bellTab.icon:SetTexCoord(0, 1, 0, 1)
+  bellTab:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Notifications", 1, 1, 1)
+    GameTooltip:Show()
+  end)
+  bellTab:HookScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+  local function bellCount()
+    local n = ns.Notify.Count()
+    win.tabs:SetLabel("notifs", n > 0 and ns.Util.Color("ff6b5e", tostring(n)) or "")
+  end
+  bellCount()
+  ns.Listen("NOTIFY_CHANGED", bellCount)
 
   win.search = ns.SearchView.Create(win.body)
   win.search:SetPoint("TOPLEFT")
@@ -51,7 +66,7 @@ local function build()
 
   -- tabs: Search (search + page) or Planner, built the first time it opens
   -- Bank: bags, bank and mail of every character, as last seen (a page of its own, built on first open)
-  local plannerView, bankView, settingsView, pricesView, charsView
+  local plannerView, bankView, settingsView, pricesView, charsView, notifsView
   win.tabs.onSelect = function(key)
     win.welcome:SetShown(key == "welcome")
     local planner, bank, settings, prices = key == "planner", key == "bank", key == "settings", key == "prices"
@@ -77,6 +92,12 @@ local function build()
       pricesView:SetAllPoints(win.body)
       win.prices = pricesView
     end
+    local notifs = key == "notifs"
+    if notifs and not notifsView then
+      notifsView = ns.DetailView.Create(win.body)
+      notifsView:SetAllPoints(win.body)
+      win.notifs = notifsView
+    end
     if settings and not settingsView then
       settingsView = ns.DetailView.Create(win.body)
       settingsView:SetAllPoints(win.body)
@@ -84,6 +105,7 @@ local function build()
     end
     if ns.SharePopup then ns.SharePopup.Hide() end
     if ns.GoalPopup then ns.GoalPopup.Hide() end
+    if ns.ReagentPopup then ns.ReagentPopup.Hide() end
     win.search:SetShown(key == "search")
     win.detail:SetShown(key == "search")
     if plannerView then
@@ -100,6 +122,12 @@ local function build()
       pricesView:SetShown(prices)
       if prices then
         if pricesView:IsCurrent("prices", 0) then pricesView:Reload() else pricesView:ShowPage("prices", 0) end
+      end
+    end
+    if notifsView then
+      notifsView:SetShown(notifs)
+      if notifs then
+        if notifsView:IsCurrent("notifs", 0) then notifsView:Reload() else notifsView:ShowPage("notifs", 0) end
       end
     end
     if charsView then
@@ -277,6 +305,19 @@ function UI.ShowCharacters()
   if not ready() then return end
   win:Show()
   win.tabs:Select("chars")
+end
+
+function UI.ShowNotifications()
+  if not ready() then return end
+  win:Show()
+  win.tabs:Select("notifs")
+end
+
+-- a tab by its key ("prices", "bank", "chars", ...)
+function UI.ShowTab(key)
+  if not ready() then return end
+  win:Show()
+  win.tabs:Select(key)
 end
 
 function UI.ShowPrices()

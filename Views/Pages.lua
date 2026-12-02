@@ -1451,6 +1451,8 @@ local function settingsPage()
   section(rows, "Planner")
   choice(rows, "Tracker on screen", ns.TrackerShown() and "on" or "off",
     { { "on", "Shown" }, { "off", "Hidden" } }, function(v) ns.SetTrackerShown(v == "on") end)
+  choice(rows, "Tracker position", ns.TrackerLocked() and "locked" or "free",
+    { { "free", "Drag to move" }, { "locked", "Locked" } }, function(v) ns.SetTrackerLocked(v == "locked") end)
   local gph = ns.Planner.GoldPerHour()
   choice(rows, "Your gold per hour", gph,
     { { 10 * 10000, "10g" }, { 25 * 10000, "25g" }, { 50 * 10000, "50g" }, { 100 * 10000, "100g" }, { 200 * 10000, "200g" } },
@@ -1478,12 +1480,17 @@ local function settingsPage()
   choice(rows, "Money", db.moneyLetters and "letters" or "coins",
     { { "coins", "Coins" }, { "letters", "Letters (g s c)" } }, function(v) db.moneyLetters = (v == "letters") or nil end)
 
-  section(rows, "Reminders")
-  choice(rows, "At login", ns.Welcome.LoginReminders() and "on" or "off",
+  section(rows, "Notifications")
+  choice(rows, "Bell on screen", ns.Bell.Shown() and "on" or "off",
+    { { "on", "Shown" }, { "off", "Hidden" } }, function(v) ns.Bell.SetShown(v == "on") end)
+  choice(rows, "Bell position", ns.Bell.Locked() and "locked" or "free",
+    { { "free", "Drag to move" }, { "locked", "Locked" } }, function(v) ns.Bell.SetLocked(v == "locked") end)
+  choice(rows, "At login", ns.Notify.LoginChat() and "on" or "off",
     { { "on", "In chat" }, { "off", "Off" } }, function(v) db.loginRemindersOff = (v == "off") or nil end)
   choice(rows, "Profession cooldowns", ns.Cooldowns.Enabled() and "on" or "off",
-    { { "on", "Shown" }, { "off", "Off" } }, function(v) db.cooldownsOff = (v == "off") or nil end)
-  note(rows, "Reminders show on the Welcome page: no AH scan today, cooldowns ready, price alerts, mail running out.")
+    { { "on", "Shown" }, { "off", "Off" } }, function(v) db.cooldownsOff = (v == "off") or nil; ns.Notify.Changed() end)
+  note(rows, "On the Notifications tab (the bell): reagents running low, no AH scan today, cooldowns ready, price alerts, "
+    .. "mail running out. Click the bell on your screen to open it. Reagents: set them on the tab.")
 
   section(rows, "Guild")
   choice(rows, "Share crate openings", ns.Opened.Sharing() and "on" or "off",
@@ -1508,8 +1515,57 @@ local function settingsPage()
   return page
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- Notifications: what is worth a look now, and the reagents this character keeps with it
+---------------------------------------------------------------------------------------------------------------------
+local function notifsPage()
+  local N = ns.Notify
+  local page = { kind = "notifs", id = 0, title = "Notifications", titleHex = "e6e8ec", rows = {}, noShare = true,
+    iconTexture = ns.ICONS.bell }
+  local rows = page.rows
+  local list = N.List()
+  page.subtitle = (#list == 0 and "Nothing now" or (#list == 1 and "1 now" or (#list .. " now")))
+    .. " · the bell on your screen counts them (Settings)"
+
+  section(rows, "Now", #list)
+  if #list == 0 then note(rows, "Nothing to look at.") end
+  for _, n in ipairs(list) do
+    rows[#rows + 1] = { type = "entry", kind = "info", id = 0, name = n.text, icon = n.icon,
+      onClick = function()
+        if n.open then ns.UI.Open(n.open[1], n.open[2]) elseif n.tab then ns.UI.ShowTab(n.tab) end
+      end }
+  end
+
+  -- reagents: this character's class
+  local localized = UnitClass("player")
+  local class = N.Class()
+  local reagents = N.Reagents()
+  section(rows, "Reagents to keep" .. (U.Readable(localized) and localized and (" · " .. localized) or ""), #reagents,
+    "click one to set it · this character only")
+  if #reagents == 0 then
+    note(rows, (class == "HUNTER" or class == "WARRIOR") and "Your class casts nothing that uses a reagent."
+      or "No reagents known for your class.")
+  end
+  local C = ns.Theme.C
+  for _, r in ipairs(reagents) do
+    local e = P.ItemEntry(r.id, nil, tostring(r.have))
+      or { type = "entry", kind = "item", id = r.id, name = "Item #" .. r.id, liveName = true, num = tostring(r.have) }
+    do
+      if r.below then
+        e.detail = ("in your bags %d · keep %s · tell me under %d"):format(r.have, r.keep and tostring(r.keep) or "—", r.below)
+        if r.have < r.below then e.tag, e.tagColor = "Low", { C.red[1], C.red[2], C.red[3] } end
+      else
+        e.detail = U.Color(C.dim.hex, "off · in your bags " .. r.have)
+      end
+      e.onClick = function(row) ns.ReagentPopup.Toggle(row, r.id) end
+      rows[#rows + 1] = e
+    end
+  end
+  return page
+end
+
 local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage, bank = bankPage, prices = pricesPage,
-  settings = settingsPage, chars = charsPage }
+  settings = settingsPage, chars = charsPage, notifs = notifsPage }
 
 -- state: per page view state (craft tree open/closed, chosen recipe); kept by the view
 function P.Build(kind, id, state)

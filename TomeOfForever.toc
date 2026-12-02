@@ -29,6 +29,7 @@ Data\Wings.lua
 Core\Recipes.lua
 Core\Inventory.lua
 Core\Mailbox.lua
+Core\Notify.lua
 Core\Opened.lua
 Core\Prices.lua
 Core\Cooldowns.lua
@@ -54,6 +55,7 @@ Views\Search.lua
 Views\Detail.lua
 Views\SharePopup.lua
 Views\Tracker.lua
+Views\Bell.lua
 Views\Planner.lua
 Views\Map.lua
 UI\MapPin.xml

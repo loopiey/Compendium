@@ -276,7 +276,7 @@ local function makeRow(list, view)
       return
     end
     if it and it.type == "entry" and it.onClick then   -- a row of the page's own; { kind, id }: another page
-      local go = it.onClick()
+      local go = it.onClick(self)   -- the row: a popup can sit beside it
       if type(go) == "table" then view:ShowPage(go[1], go[2], true) else view:Reload() end
       return
     end
@@ -934,6 +934,7 @@ function V.Create(parent)
   ns.Listen("INVENTORY_CHANGED", function()
     if page and (page.tree or page.kind == "bank" or page.kind == "chars") then f:Reload() end
   end)
+  ns.Listen("NOTIFY_CHANGED", function() if page and page.kind == "notifs" then f:Reload() end end)
   ns.Listen("PURCHASES_CHANGED", function()
     if page and (page.kind == "prices" or page.kind == "item") then f:Reload() end
   end)

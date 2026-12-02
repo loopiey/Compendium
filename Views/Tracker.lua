@@ -120,7 +120,7 @@ local function build()
     return true
   end
   f.PinTop = pinTop
-  head:SetScript("OnDragStart", function() f:StartMoving() end)
+  head:SetScript("OnDragStart", function() if not settings().locked then f:StartMoving() end end)
   head:SetScript("OnDragStop", function()
     f:StopMovingOrSizing()
     pinTop()
@@ -133,7 +133,7 @@ local function build()
   head:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText(ns.SHORT .. " Planner", 1, 1, 1)
-    GameTooltip:AddLine("Click: fold  ·  Drag: move", 0.6, 0.64, 0.7)
+    GameTooltip:AddLine(settings().locked and "Click: fold  ·  Locked (Settings)" or "Click: fold  ·  Drag: move", 0.6, 0.64, 0.7)
     GameTooltip:AddLine("Add items with Add to Planner on an item's page. /db plan opens the full list.", 0.6, 0.64, 0.7, true)
     GameTooltip:Show()
   end)
@@ -245,6 +245,8 @@ ns.Listen("GOALS_CHANGED", refresh)
 ns.Listen("INVENTORY_CHANGED", refresh)
 
 function ns.TrackerShown() return not settings().hidden end
+function ns.TrackerLocked() return settings().locked == true end
+function ns.SetTrackerLocked(locked) settings().locked = locked or nil end
 
 -- /db plan show|hide
 function ns.SetTrackerShown(shown)

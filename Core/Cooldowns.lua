@@ -43,6 +43,7 @@ function CD.Read()
   if #list == 0 then return end
   rec.cooldowns = rec.cooldowns or {}
   local now, clock = time(), GetTime()
+  local changed = false
   for _, rid in ipairs(list) do
     local start, duration = spellCooldown(rid)
     if type(start) == "number" and type(duration) == "number" and U.Readable(start) and U.Readable(duration) then
@@ -53,9 +54,13 @@ function CD.Read()
         if start > clock then start = start - WRAP end
         left = start + duration - clock
       end
-      rec.cooldowns[rid] = left > 0 and math.floor(now + left) or 0
+      local at = left > 0 and math.floor(now + left) or 0
+      local old = rec.cooldowns[rid]
+      if old == nil or math.abs(old - at) > 2 then changed = true end   -- a second's drift between reads isn't a change
+      rec.cooldowns[rid] = at
     end
   end
+  if changed then ns.Fire("COOLDOWNS_CHANGED") end
 end
 
 ns.Listen("LOADED", function()
