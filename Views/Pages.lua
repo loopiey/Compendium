@@ -1289,7 +1289,27 @@ local function madeRows(page, rows, made)
   return page
 end
 
--- what you bought at this auction house, newest first
+-- the Bought list's order: date, newest first, until a column is clicked
+function P.BoughtSort()
+  ns.db.boughtSort = ns.db.boughtSort or { key = "at", desc = true }
+  return ns.db.boughtSort
+end
+
+function P.SetBoughtSort(key)
+  local s = P.BoughtSort()
+  if s.key == key then s.desc = not s.desc else s.key, s.desc = key, key == "at" end
+end
+
+-- who bought it, and from whom
+local function purchaseWho(e)
+  local rec = ns.Inventory.Get(e.who)
+  local bits = {}
+  if rec and rec.name then bits[#bits + 1] = who(rec, rec.name) end
+  if e.seller then bits[#bits + 1] = "from " .. e.seller end
+  return table.concat(bits, " · ")
+end
+
+-- what you bought at this auction house: item, amount, each, total, date
 local function boughtRows(page, rows, market)
   local MB = ns.Mailbox
   local list = MB.Purchases(nil, market)
@@ -1301,11 +1321,32 @@ local function boughtRows(page, rows, market)
     note(rows, "Nothing yet. What you buy from now on is kept here.")
     return page
   end
-  section(rows, "Bought", #list, "newest first · price paid")
+  rows[#rows + 1] = { type = "sorthead", sort = P.BoughtSort(), onSort = P.SetBoughtSort,
+    labels = { name = "ITEM", detail = "BY · FROM", c1 = "AMOUNT", c2 = "EACH", c3 = "TOTAL", num = "DATE" },
+    keys = { name = "name", c1 = "n", c2 = "each", c3 = "paid", num = "at" } }
+  local items = {}
   for _, e in ipairs(list) do
     local name = priceName(e.id)
-    rows[#rows + 1] = { type = "entry", kind = "item", id = e.id, name = name or ("Item #" .. e.id), liveName = name == nil,
-      detail = purchaseDetail(e), tag = date("%d %b", e.at), num = R.MoneyFull(e.paid) }
+    items[#items + 1] = { e = e, name = name or ("Item #" .. e.id), named = name ~= nil,
+      each = math.floor(e.paid / math.max(e.n, 1) + 0.5) }
+  end
+  local s = P.BoughtSort()
+  local function value(x)
+    if s.key == "n" then return x.e.n end
+    if s.key == "each" then return x.each end
+    if s.key == "paid" then return x.e.paid end
+    if s.key == "name" then return x.name end
+    return x.e.at
+  end
+  table.sort(items, function(a, b)
+    local x, y = value(a), value(b)
+    if x ~= y then if s.desc then return x > y end return x < y end
+    return a.e.at > b.e.at
+  end)
+  for _, x in ipairs(items) do
+    local e = x.e
+    rows[#rows + 1] = { type = "entry", kind = "item", id = e.id, name = x.name, liveName = not x.named,
+      detail = purchaseWho(e), c1 = tostring(e.n), c2 = R.Money(x.each), c3 = R.Money(e.paid), num = purchaseWhen(e.at) }
   end
   return page
 end
