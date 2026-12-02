@@ -506,6 +506,7 @@ function V.Create(parent, win)
     local t = plan.totals
     local buy = U.Color(C.text.hex, R.Money(t.buy) or "0c")
     if t.buyMissing > 0 then buy = buy .. U.Color(C.dim.hex, (" + %d without a price"):format(t.buyMissing)) end
+    if (t.fees or 0) > 0 then buy = buy .. "   Crafting fees  " .. U.Color(C.text.hex, R.Money(t.fees)) end
     footBuy:SetText("To buy  " .. buy)
     footFarm:SetText("Farm time  " .. U.Color(C.text.hex, t.farmHours > 0 and ("about " .. PL.Duration(t.farmHours)) or "none"))
     share:SetEnabled(t.open > 0)

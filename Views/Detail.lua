@@ -588,11 +588,16 @@ local function makeTotals(parent)
     end
     local missingTip = t.missing > 0 and (("%d reagent%s without a price%s."):format(t.missing, t.missing == 1 and "" or "s",
       noAH and ": install Auctionator and scan the AH" or " yet: scan the AH with Auctionator")) or nil
+    local extra = ""
+    if t.machine then
+      extra = extra .. "\nWith a " .. (R.MACHINE_NAMES[t.machine] or "machine") .. ": the recipe needs one."
+    end
+    if t.fee then extra = extra .. "\nWith the crafter's fee, " .. R.Money(t.fee) .. "." end
     self.cards[1].value:SetText(value(t.all))
     self.cards[1].tip = "Every reagent of one craft at its price (vendor or AH, whichever is cheaper)."
-      .. (missingTip and ("\n" .. missingTip) or "")
+      .. extra .. (missingTip and ("\n" .. missingTip) or "")
     self.cards[2].value:SetText(value(t.lack))
-    self.cards[2].tip = "Only what your bags and bank don't cover." .. (missingTip and ("\n" .. missingTip) or "")
+    self.cards[2].tip = "Only what your bags and bank don't cover." .. extra .. (missingTip and ("\n" .. missingTip) or "")
     if t.sells then
       self.cards[3].value:SetText(R.Money(t.sells) .. U.Color(C.dim.hex, t.sellsWhere == "AH" and " (AH)" or " (vendor)"))
     else

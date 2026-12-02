@@ -39,6 +39,14 @@ function G.Set(kind, id, count)
   return true
 end
 
+-- What someone asks for crafting it, per craft (copper; nil or 0: none). Counted in the Planner's totals.
+function G.SetFee(kind, id, fee)
+  local g = G.Find(kind, id)
+  if not g then return end
+  g.fee = (fee and fee > 0) and math.floor(fee) or nil
+  ns.Fire("GOALS_CHANGED")
+end
+
 -- Raise the goal by count (adds it when new). For the API's AddGoal.
 function G.Add(kind, id, count)
   local g = G.Find(kind, id)

@@ -125,6 +125,101 @@ function R.Scanned(skill)
   return s and s[skill] ~= nil or false
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- Machines: Forever's camp workstations that some high recipes need nearby (Hide of the Wild: a Sewing Machine).
+-- One per profession. Which recipe needs one: learned from the game (the profession window's requirements, the
+-- recipe's tooltip) or set on the item page; ns.db.machines[recipeID] = the machine's itemID, or false for none.
+---------------------------------------------------------------------------------------------------------------------
+R.MACHINES = {
+  [165] = 279945,   -- Leatherworking: Sewing Machine
+  [197] = 279959,   -- Tailoring: Loom
+  [164] = 279955,   -- Blacksmithing: Master Forge
+  [186] = 279952,   -- Mining: Molten Foundry
+  [171] = 279990,   -- Alchemy: Alchemy Laboratory
+  [333] = 279987,   -- Enchanting: Arcane Forge
+}
+R.MACHINE_NAMES = {
+  [279945] = "Sewing Machine", [279959] = "Loom", [279955] = "Master Forge", [279952] = "Molten Foundry",
+  [279990] = "Alchemy Laboratory", [279987] = "Arcane Forge",
+}
+
+function R.MachineFor(skill) return R.MACHINES[skill] end
+
+local function machines()
+  ns.db.machines = ns.db.machines or {}
+  return ns.db.machines
+end
+
+-- a machine's name in a line of text (not in the recipe that makes the machine)
+local function machineIn(text, rid)
+  if type(text) ~= "string" or not U.Readable(text) then return nil end
+  local rec = R.Get(rid)
+  for id, name in pairs(R.MACHINE_NAMES) do
+    if text:find(name, 1, true) and not (rec and rec.out and rec.out[1] == id) then return id end
+  end
+end
+
+-- learned: a machine the game names for this recipe (never overwrites what you set)
+local function learn(rid, id)
+  if id and ns.db and machines()[rid] == nil then
+    machines()[rid] = id
+    return true
+  end
+end
+
+-- the recipe's tooltip, read once per session
+local tipRead = {}
+local function fromTooltip(rid)
+  if tipRead[rid] then return end
+  tipRead[rid] = true
+  local TI = C_TooltipInfo
+  if not (TI and TI.GetSpellByID) then return end
+  local ok, data = pcall(TI.GetSpellByID, rid)
+  if not ok or type(data) ~= "table" then return end
+  for i, line in ipairs(data.lines or {}) do
+    if i > 1 then   -- the first line is the recipe's name
+      learn(rid, machineIn(line.leftText, rid) or machineIn(line.rightText, rid))
+    end
+  end
+end
+
+-- the machine this recipe needs (its itemID), or nil (none, or not known)
+function R.Machine(rid)
+  if not (rid and ns.db) then return nil end
+  local rec = R.Get(rid)
+  if not (rec and R.MACHINES[rec.skill]) then return nil end
+  if machines()[rid] == nil then fromTooltip(rid) end
+  return machines()[rid] or nil
+end
+
+-- "yes", "no" (you or the game said so) or "unknown"
+function R.MachineState(rid)
+  R.Machine(rid)
+  local m = ns.db and machines()[rid]
+  if m == false then return "no" end
+  return m and "yes" or "unknown"
+end
+
+-- v: "yes", "no" or "unknown"
+function R.SetMachine(rid, v)
+  local rec = R.Get(rid)
+  if not rec then return end
+  if v == "yes" then machines()[rid] = R.MACHINES[rec.skill]
+  elseif v == "no" then machines()[rid] = false
+  else machines()[rid] = nil; tipRead[rid] = true end
+  ns.Fire("PLAN_CHANGED")
+end
+
+-- the profession window's requirements for a recipe ({ name, met }), on clients that have them
+local function fromWindow(T, rid)
+  if not T.GetRecipeRequirements then return end
+  local ok, reqs = pcall(T.GetRecipeRequirements, rid)
+  if not ok or type(reqs) ~= "table" then return end
+  for _, q in ipairs(reqs) do
+    if type(q) == "table" then learn(rid, machineIn(q.name, rid)) end
+  end
+end
+
 local scanQueued = false
 local function scan()
   scanQueued = false
@@ -139,10 +234,11 @@ local function scan()
   local added = 0
   for _, id in ipairs(ids) do
     local info = T.GetRecipeInfo(id)
+    local rec = recipes[id]
+    if rec and R.MACHINES[rec.skill] then fromWindow(T, id) end
     if info and info.learned then
       if not known[id] then added = added + 1 end
       known[id] = true
-      local rec = recipes[id]
       if rec then skills[rec.skill] = true end
     end
   end

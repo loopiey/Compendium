@@ -307,8 +307,10 @@ end
 --[[ plan = {
     goals = { { goal, item, want, have, left, skill, rank, known, reagents, crafted, progress } },
     groups = { { key, label, verdict, rows = { row... } } } (empty groups left out),
-    rows = { row... }, totals = { buy, buyMissing, farmHours, open },
+    rows = { row... }, totals = { buy, buyMissing, farmHours, open, fees },
   }
+  A recipe that needs a machine (Sewing Machine...) puts the machine on the list once; a goal's crafter's fee
+  (per craft) goes to totals.fees.
   row = { item, need, have, lack, crafts, group, why, price, cost, hours, checked, done, skill } ]]
 function PL.Build()
   local pool, byItem, list = {}, {}, {}
@@ -334,6 +336,13 @@ function PL.Build()
     return r
   end
 
+  local machinesNeeded = {}   -- [machine itemID] = the first recipe that needs it
+  local function needMachine(rid)
+    local m = R.Machine(rid)
+    if m and not machinesNeeded[m] then machinesNeeded[m] = rid end
+  end
+  local fees = 0
+
   local goals = {}
   for _, g in ipairs(G.List()) do
     if g.kind == "item" then
@@ -346,6 +355,11 @@ function PL.Build()
         local root = R.Tree(g.id, info.left, decide, nil, pool)
         local rec = R.Get(root.recipe)
         info.skill, info.rank, info.known = R.SkillName(rec.skill), rec.rank, R.Known(root.recipe)
+        needMachine(root.recipe)
+        if g.fee then
+          info.fee = g.fee * math.ceil(info.left / math.max(rec.out[2] or 1, 1))
+          fees = fees + info.fee
+        end
         local seen = {}
         local function walk(node)
           for _, c in ipairs(node.children) do
@@ -354,6 +368,7 @@ function PL.Build()
               r.need, r.have, r.lack = r.need + c.need, r.have + c.have, r.lack + c.lack
               r.crafts = r.crafts + (c.crafts or 0)
               r.recipe = c.recipe
+              needMachine(c.recipe)
               if not seen[c.item] then seen[c.item] = true; info.crafted = info.crafted + 1 end
               walk(c)
             else
@@ -382,8 +397,18 @@ function PL.Build()
     end
   end
 
+  -- a machine a craft needs: one, unless you have one already
+  for m, rid in pairs(machinesNeeded) do
+    local r = row(m, false)
+    if pool[m] == nil then pool[m] = R.Have(m) end
+    local got = math.min(pool[m], 1)
+    pool[m] = pool[m] - got
+    r.need, r.have, r.lack = r.need + 1, r.have + got, r.lack + (1 - got)
+    r.machineFor = rid
+  end
+
   -- verdicts
-  local totals = { buy = 0, buyMissing = 0, farmHours = 0, open = 0 }
+  local totals = { buy = 0, buyMissing = 0, farmHours = 0, open = 0, fees = fees }
   local present = {}
   for _, r in ipairs(list) do
     present[r.item] = true
@@ -404,6 +429,10 @@ function PL.Build()
     else
       local d = decisions[r.item]
       r.group, r.why, r.price, r.hours = PL.Judge(r.item, r.lack)
+      if r.machineFor then
+        local rec = R.Get(r.machineFor)
+        r.why = "needed to craft " .. ((rec and rec.name) or "it") .. " · " .. (r.why or "")
+      end
       if d and not d.craft and d.why and r.group == "buy" then
         -- a craft you don't do: say why first
         r.why = d.why .. (r.price and "" or (R.HasAuctionator() and " (no AH price yet)" or ""))

@@ -256,7 +256,7 @@ function ns.SetTrackerShown(shown)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
--- "Add goal" popup: how many to have in total
+-- "Add goal" popup: how many to have in total, and (crafted items) what a crafter asks per craft
 ---------------------------------------------------------------------------------------------------------------------
 local GP = {}
 ns.GoalPopup = GP
@@ -266,6 +266,7 @@ local function buildPopup(parent)
   local p = CreateFrame("Frame", nil, parent)
   p:SetFrameStrata("DIALOG")
   p:SetSize(280, 134)
+  p.baseH = 134
   p:EnableMouse(true)
   T.Fill(p, C.header)
   T.Border(p, C.iconEdge, "OVERLAY")
@@ -292,6 +293,31 @@ local function buildPopup(parent)
   box:SetScript("OnEditFocusGained", function(self) T.SetBorder(self.edges, C.accent); self:HighlightText() end)
   box:SetScript("OnEditFocusLost", function(self) T.SetBorder(self.edges, C.chip) end)
   box:SetScript("OnEscapePressed", function() p:Hide() end)
+  -- the crafter's fee: shown for crafted items
+  local feeLabel = T.Text(p, "regular", 12.5, C.text)
+  feeLabel:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -20)
+  feeLabel:SetText("Crafter's fee")
+  local fee = CreateFrame("EditBox", nil, p)
+  fee:SetSize(110, 26)
+  fee:SetPoint("LEFT", box, "LEFT", 0, 0)
+  fee:SetPoint("TOP", feeLabel, "TOP", 0, 7)
+  fee:SetAutoFocus(false)
+  fee:SetMaxLetters(16)
+  fee:SetJustifyH("CENTER")
+  fee:SetFontObject(T.Font("mono", 13))
+  fee:SetTextColor(C.text[1], C.text[2], C.text[3])
+  T.Fill(fee, C.input)
+  fee.edges = T.Border(fee, C.chip)
+  fee:SetScript("OnEditFocusGained", function(self) T.SetBorder(self.edges, C.accent); self:HighlightText() end)
+  fee:SetScript("OnEditFocusLost", function(self) T.SetBorder(self.edges, C.chip) end)
+  fee:SetScript("OnEscapePressed", function() p:Hide() end)
+  fee:SetScript("OnTabPressed", function() box:SetFocus() end)
+  box:SetScript("OnTabPressed", function() if fee:IsShown() then fee:SetFocus() end end)
+  local feeNote = T.Text(p, "regular", 11, C.dim)
+  feeNote:SetPoint("LEFT", fee, "RIGHT", 8, 0)
+  feeNote:SetText("each craft")
+  p.fee, p.feeLabel, p.feeNote = fee, feeLabel, feeNote
+
   local hint = T.Text(p, "regular", 11.5, C.sub)
   hint:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -14)
   hint:SetPoint("RIGHT", -14, 0)
@@ -306,7 +332,7 @@ local function buildPopup(parent)
     G.Remove("item", p.itemID)
     p:Hide()
   end)
-  p.box, p.hint, p.add, p.remove = box, hint, add, remove
+  p.box, p.hint, p.add, p.remove, p.label = box, hint, add, remove, label
 
   local function commit()
     local n = tonumber(box:GetText() or "")
@@ -322,10 +348,12 @@ local function buildPopup(parent)
       return
     end
     G.Set("item", p.itemID, n)
+    if p.fee:IsShown() then G.SetFee("item", p.itemID, ns.Planner.ParseMoney(p.fee:GetText()) or 0) end
     p:Hide()
   end
   add:SetScript("OnClick", commit)
   box:SetScript("OnEnterPressed", commit)
+  fee:SetScript("OnEnterPressed", commit)
   p:Hide()
   return p
 end
@@ -338,6 +366,16 @@ function GP.Toggle(anchor, itemID)
   local g = G.Find("item", itemID)
   pop.box:SetText(tostring(g and g.count or (have + 1)))
   pop.hint:SetText(("You have %d now. It leaves the Planner when you reach it."):format(have))
+  -- crafted: the fee row, and the hint below it
+  local crafted = R.For(itemID) and not R.CraftIsSecondary(itemID)
+  pop.fee:SetShown(crafted and true or false)
+  pop.feeLabel:SetShown(crafted and true or false)
+  pop.feeNote:SetShown(crafted and true or false)
+  pop.fee:SetText((g and g.fee) and R.MoneyText(g.fee) or "")
+  pop.hint:ClearAllPoints()
+  pop.hint:SetPoint("TOPLEFT", crafted and pop.feeLabel or pop.label, "BOTTOMLEFT", 0, -14)
+  pop.hint:SetPoint("RIGHT", pop, "RIGHT", -14, 0)
+  pop:SetHeight(pop.baseH + (crafted and 34 or 0))
   pop.add:SetLabel(g and "Update" or "Add")
   pop.remove:SetShown(g ~= nil)
   pop:ClearAllPoints()

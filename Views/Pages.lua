@@ -291,6 +291,11 @@ local function cooldownText(sec)
   return ("%d min"):format(math.floor(sec / 60 + 0.5))
 end
 
+local function clientName(id)
+  local name = U.GetItemInfo(id)
+  return type(name) == "string" and name or nil
+end
+
 -- state: { open = { [nodeKey] = bool }, recipe = recipeID? } kept by the view for this page
 local function craftRows(page, rows, id, state)
   local rid = state.recipe or R.Pick(id)
@@ -313,6 +318,25 @@ local function craftRows(page, rows, id, state)
   page.totals = P.Totals(root)
   if rec.out[2] > 1 then note(rows, ("One craft makes %d."):format(rec.out[2])) end
 
+  -- a machine it needs (Forever's camp workstations), and a crafter's fee set in Add to Planner: in the totals
+  local t = page.totals
+  local machine = R.Machine(rid)
+  if machine then
+    local price = R.BuyPrice(machine)
+    t.machine = machine
+    if price then
+      t.all = t.all + price
+      if R.Have(machine) < 1 then t.lack = t.lack + price end
+    else
+      t.missing = t.missing + 1
+    end
+  end
+  local goal = ns.Goals.Find("item", id)
+  if goal and goal.fee then
+    t.fee = goal.fee
+    t.all, t.lack = t.all + goal.fee, t.lack + goal.fee
+  end
+
   -- the recipe itself: who teaches it, whether you know it
   section(rows, "Recipe", nil, (rec.name or "") .. " · spell " .. rid)
   local bits = { skill }
@@ -331,6 +355,21 @@ local function craftRows(page, rows, id, state)
   for _, pat in ipairs(rec.teach or {}) do
     local e = P.ItemEntry(pat, P.RecipeWord(pat))
     if e then rows[#rows + 1] = e end
+  end
+  -- (asked from 250 up, where the machine recipes are; below only when you or the game said so)
+  local mid = R.MachineFor(rec.skill)
+  if mid and ((rec.rank or 0) >= 250 or R.MachineState(rid) ~= "unknown") then
+    local mname = R.MACHINE_NAMES[mid]
+    rows[#rows + 1] = { type = "filter", key = "setting", label = "Needs a " .. mname, value = R.MachineState(rid),
+      options = { { key = "yes", label = "Yes" }, { key = "no", label = "No" }, { key = "unknown", label = "Not known" } },
+      onPick = function(v) R.SetMachine(rid, v) end }
+    if machine then
+      local price = R.BuyPrice(machine)
+      local have = R.Have(machine)
+      rows[#rows + 1] = { type = "entry", kind = "item", id = machine, name = R.ItemName(machine) or clientName(machine) or mname,
+        liveName = R.ItemName(machine) == nil, detail = have > 0 and ("you have " .. have) or "in the totals",
+        num = price and R.Money(price) or nil, tag = "Machine" }
+    end
   end
 
   local others = R.For(id)
@@ -802,10 +841,6 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Bags, bank and mail of a character, as last seen
 ---------------------------------------------------------------------------------------------------------------------
-local function clientName(id)
-  local name = U.GetItemInfo(id)
-  return type(name) == "string" and name or nil
-end
 
 -- how the Bank tab sorts (saved): key "name" | "type" | "count"; desc flips it
 function P.BankSort()
