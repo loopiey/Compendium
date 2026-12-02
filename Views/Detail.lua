@@ -950,7 +950,7 @@ function V.Create(parent)
     pcall(api.RegisterForDBUpdate, ns.KEY, function() if page and page.tree then f:Reload() end end)
   end
 
-  footText:SetText("Shift-click a row to link it" .. (R.HasAuctionator() and "" or " · AH prices need Auctionator"))
+  footText:SetText(R.HasAuctionator() and "" or "AH prices need Auctionator")
   paintHeader()
   return f
 end

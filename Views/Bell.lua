@@ -12,7 +12,6 @@ ns.Bell = B
 local SIZE, BADGE = 34, 16
 local MASK_ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local ICONS = ns.PATH .. "Media\\Icons\\"
-local BELL_ICON = "Interface\\Icons\\INV_Misc_Bell_01"
 local BELL_LIT = { 1, 0.78, 0.35 }   -- the grey bell tinted gold when there is something
 
 local bell
@@ -79,7 +78,7 @@ local function build()
   f.icon = f:CreateTexture(nil, "ARTWORK")
   f.icon:SetSize(SIZE - 6, SIZE - 6)
   f.icon:SetPoint("CENTER", 0, 0)
-  f.icon:SetTexture(BELL_ICON)
+  f.icon:SetTexture(ns.ICONS.bell)
   f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   local im = f:CreateMaskTexture()
   im:SetTexture(MASK_ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")

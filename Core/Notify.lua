@@ -147,14 +147,48 @@ function N.Count() return #N.List() end
 ---------------------------------------------------------------------------------------------------------------------
 -- At a vendor: what you keep, bought up to "Keep with me" when you open a vendor that sells it (once per visit)
 ---------------------------------------------------------------------------------------------------------------------
-local MAX_CALLS = 40      -- purchases asked for in one visit, at most
+-- This client has C_MerchantFrame (GetItemInfo gives a table) and no GetMerchantItemInfo. On it a purchase asks for a
+-- number of ITEMS, and one purchase at a time goes through: the next is sent once the bags show the last. The old API
+-- (GetMerchantItemInfo) counts purchases, and takes them all at once.
+local function cm() return type(C_MerchantFrame) == "table" and C_MerchantFrame or nil end
+local BATCHES = 10        -- purchases of one item in one visit, at most
+local WAIT = 5            -- seconds a purchase may take to show in the bags before TOF gives up on that item
+
+local function num(v) return (type(v) == "number" and U.Readable(v)) and v or nil end
+
+local function merchantCount()
+  local n = GetMerchantNumItems and GetMerchantNumItems()
+  local CM = cm()
+  if n == nil and CM and CM.GetNumItems then n = CM.GetNumItems() end
+  return num(n) or 0
+end
 
 local function merchantItemID(i)
-  local id = GetMerchantItemID and GetMerchantItemID(i)
-  if type(id) == "number" and U.Readable(id) then return id end
+  local id = num(GetMerchantItemID and GetMerchantItemID(i))
+  if id then return id end
   local link = GetMerchantItemLink and GetMerchantItemLink(i)
   return (type(link) == "string" and U.Readable(link)) and tonumber(link:match("item:(%d+)")) or nil
 end
+
+-- price (of one purchase), items per purchase, left in stock (-1: any), purchasable, paid in something else than gold
+local function merchantInfo(i)
+  local CM = cm()
+  if CM and CM.GetItemInfo then
+    local ok, t = pcall(CM.GetItemInfo, i)
+    if ok and type(t) == "table" then
+      return num(t.price), num(t.stackCount), num(t.numAvailable), t.isPurchasable, t.hasExtendedCost
+    end
+  end
+  if GetMerchantItemInfo then
+    local _, _, price, per, available, purchasable, _, extended = GetMerchantItemInfo(i)
+    return num(price), num(per), num(available), purchasable, extended
+  end
+end
+
+local function buyFn() local CM = cm() return BuyMerchantItem or (CM and CM.BuyItem) end
+local function itemsAPI() local CM = cm() return CM and CM.GetItemInfo and true or false end
+
+local function money() return num(GetMoney and GetMoney()) or 0 end
 
 -- what to buy now: { [itemID] = how many }
 function N.ToBuy()
@@ -166,53 +200,123 @@ function N.ToBuy()
   return want
 end
 
--- returns true when it looked at the vendor's items (it had them)
+-- A visit's shopping: { queue = { { i, id, keep, price, per, available } }, cur = that item's progress, wait = the
+-- purchase on its way }. nil when nothing is being bought.
+local run
+local atVendor = false
+
+local function report(e)
+  if (e.got or 0) > 0 then
+    ns.Print(("bought %d %s for %s."):format(e.got, itemName(e.id), ns.Recipes.MoneyText(e.spent)))
+  end
+  if e.short then ns.Print(("not enough gold for all the %s."):format(itemName(e.id))) end
+end
+
+local step
+
+-- the purchase showed in the bags (or never did): count it, then the next one
+local function landed(timedOut)
+  local e, w = run and run.cur, run and run.wait
+  if not (e and w) then return end
+  local now = ns.Recipes.BagCount(e.id)
+  local got = now - w.before
+  if got <= 0 and not timedOut then return end     -- the bags changed for something else: still waiting
+  run.wait = nil
+  if got > 0 then
+    e.got = (e.got or 0) + got
+    e.spent = (e.spent or 0) + math.floor(got * e.price / e.per)
+  end
+  -- nothing came, or more than asked (the vendor counts purchases after all): no more of this one
+  if got <= 0 or got > w.qty then e.done = true end
+  step()
+end
+
+-- send the next purchase, or finish
+step = function()
+  if not run then return end
+  if not atVendor then run = nil return end
+  local e = run.cur
+  if e and (e.done or e.batches >= BATCHES) then
+    report(e)
+    run.cur, e = nil, nil
+  end
+  if not e then
+    e = table.remove(run.queue, 1)
+    if not e then run = nil return end
+    e.batches, e.got, e.spent = 0, 0, 0
+    run.cur = e
+  end
+  local need = e.keep - ns.Recipes.BagCount(e.id)
+  if need <= 0 then e.done = true return step() end
+  local buy = buyFn()
+  if not buy then run = nil return end
+  if itemsAPI() then
+    -- whole items: as many as the gold pays for, at most a stack per purchase
+    local afford = e.price > 0 and math.floor(money() * e.per / e.price) or need
+    local items = math.min(need, afford)
+    if e.available and e.available >= 0 then items = math.min(items, e.available * e.per) end
+    if items < need then e.short = afford < need or nil end
+    if items <= 0 then e.done = true return step() end
+    local max = num(GetMerchantItemMaxStack and GetMerchantItemMaxStack(e.i))
+    local qty = (max and max > 0) and math.min(items, max) or items
+    run.wait = { before = ns.Recipes.BagCount(e.id), qty = qty }
+    e.batches = e.batches + 1
+    buy(e.i, qty)
+    local waiting = run.wait
+    if C_Timer then C_Timer.After(WAIT, function() if run and run.wait == waiting then landed(true) end end) end
+  else
+    -- the old way: purchases, all at once
+    local units = math.ceil(need / e.per)
+    if e.available and e.available >= 0 then units = math.min(units, e.available) end
+    local afford = e.price > 0 and math.floor(money() / e.price) or units
+    if afford < units then e.short = true end
+    units = math.min(units, afford)
+    if units > 0 then
+      if e.per == 1 then
+        local max = num(GetMerchantItemMaxStack and GetMerchantItemMaxStack(e.i))
+        max = (max and max > 0) and max or 20
+        local done = 0
+        while done < units do
+          local q = math.min(units - done, max)
+          buy(e.i, q)
+          done = done + q
+        end
+      else
+        for _ = 1, units do buy(e.i) end
+      end
+      e.got, e.spent = units * e.per, units * e.price
+    end
+    e.done = true
+    return step()
+  end
+end
+
+-- At a vendor: start buying what you keep. Returns true when it looked at the vendor's items (it had them).
 function N.Restock()
-  if not (GetMerchantNumItems and BuyMerchantItem and GetMerchantItemInfo) then return true end
+  if run then return true end
+  if not buyFn() then return true end
   if InCombatLockdown and InCombatLockdown() then return true end
   local want = N.ToBuy()
   if not next(want) then return true end
-  local n = GetMerchantNumItems()
-  if type(n) ~= "number" or not U.Readable(n) or n == 0 then return false end
-  local money = GetMoney and GetMoney()
-  money = (type(money) == "number" and U.Readable(money)) and money or 0
-  local calls, said = 0, {}
+  local n = merchantCount()
+  if n == 0 then return false end
+  local queue, seen = {}, {}
   for i = 1, n do
     local id = merchantItemID(i)
-    local need = id and want[id]
-    if need and need > 0 then
-      local _, _, price, per, available, purchasable, _, extended = GetMerchantItemInfo(i)
-      if type(price) == "number" and U.Readable(price) and U.Readable(per) and not extended and purchasable ~= false then
-        per = (type(per) == "number" and per > 0) and per or 1          -- items in one purchase (a stack of arrows)
-        local units = math.ceil(need / per)
-        if type(available) == "number" and U.Readable(available) and available >= 0 then units = math.min(units, available) end
-        local afford = price > 0 and math.floor(money / price) or units
-        if afford < units then said[#said + 1] = ("not enough gold for all the %s."):format(itemName(id)) end
-        units = math.min(units, afford)
-        local done = 0
-        if per == 1 then   -- several at once, up to a stack
-          local max = GetMerchantItemMaxStack and GetMerchantItemMaxStack(i)
-          max = (type(max) == "number" and U.Readable(max) and max > 0) and max or 20
-          while done < units and calls < MAX_CALLS do
-            local q = math.min(units - done, max)
-            BuyMerchantItem(i, q)
-            done, calls = done + q, calls + 1
-          end
-        else               -- one purchase is a whole bundle
-          while done < units and calls < MAX_CALLS do
-            BuyMerchantItem(i)
-            done, calls = done + 1, calls + 1
-          end
-        end
-        if done > 0 then
-          money = money - done * price
-          want[id] = nil
-          said[#said + 1] = ("bought %d %s for %s."):format(done * per, itemName(id), ns.Recipes.MoneyText(done * price))
-        end
+    if id and want[id] and not seen[id] then
+      local price, per, available, purchasable, extended = merchantInfo(i)
+      if price and not extended and purchasable ~= false then
+        seen[id] = true
+        local keep
+        for _, r in ipairs(N.Reagents()) do if r.id == id then keep = r.keep end end
+        queue[#queue + 1] = { i = i, id = id, keep = keep or (ns.Recipes.BagCount(id) + want[id]), price = price,
+          per = (per and per > 0) and per or 1, available = available }
       end
     end
   end
-  for _, line in ipairs(said) do ns.Print(line) end
+  if #queue == 0 then return true end
+  run = { queue = queue }
+  step()
   return true
 end
 
@@ -259,9 +363,14 @@ ns.Listen("LOADED", function()
   -- a vendor opened: buy once per visit (its list may come a moment after it opens: then at its first update). Never
   -- again in the same visit: the bags haven't counted the first purchase yet, it would buy twice.
   local visited = false
-  ns.On("MERCHANT_SHOW", function() visited = N.Restock() end)
-  ns.On("MERCHANT_UPDATE", function() if not visited then visited = N.Restock() end end)
-  ns.On("MERCHANT_CLOSED", function() visited = true end)
+  ns.On("MERCHANT_SHOW", function() atVendor = true visited = N.Restock() end)
+  ns.On("MERCHANT_UPDATE", function() if atVendor and not visited then visited = N.Restock() end end)
+  ns.On("MERCHANT_CLOSED", function()
+    atVendor, visited = false, true
+    if run and run.cur then report(run.cur) end
+    run = nil
+  end)
+  ns.On("BAG_UPDATE_DELAYED", function() if run and run.wait then landed(false) end end)
   ns.On("PLAYER_ENTERING_WORLD", function(_, initial)
     wakeForCooldowns()
     if not (initial and N.LoginChat()) then return end
