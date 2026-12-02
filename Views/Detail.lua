@@ -689,7 +689,8 @@ function V.Create(parent)
 
   local list = K.List(f, ROW_H, function(l) return makeRow(l, f) end, function(row, it) updateRow(row, it, f) end)
   list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
-  list:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 2)
+  list:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", 0, -6)
+  list:SetHeight(ROW_H * 2)
   f.list = list
 
   local empty = CreateFrame("Frame", nil, f)
@@ -708,6 +709,19 @@ function V.Create(parent)
   local history = {}
   local states = {}     -- "kind:id" -> page state (open reagents, chosen recipe), for this session
   local page
+  local priced = false  -- the AH panel is shown
+
+  -- The list's height is worked out here, not from anchors to the totals and footer: at the smallest window the
+  -- header, AH panel and totals need more than there is, the list got squeezed below nothing, and on this client its
+  -- rows then stayed invisible even once the window was large again. Too little room: the totals give theirs up.
+  local function fitList()
+    local avail = (f:GetHeight() or 0) - head:GetHeight() - (priced and (pricePanel:GetHeight() + 2) or 6)
+      - foot:GetHeight() - 2
+    local withTotals = page ~= nil and page.totals ~= nil and avail - totals:GetHeight() >= ROW_H * 3
+    totals:SetShown(withTotals)
+    if withTotals then avail = avail - totals:GetHeight() end
+    list:SetHeight(math.max(ROW_H * 2, math.floor(avail)))
+  end
 
   local function stateFor(kind, id)
     local key = kind .. ":" .. id
@@ -736,14 +750,8 @@ function V.Create(parent)
     end
     back:SetEnabled(#history > 0)
     placeButtons(page)
-    if page.totals then
-      totals:Set(page.totals)
-      totals:Show()
-      list:SetPoint("BOTTOMRIGHT", totals, "TOPRIGHT", 0, 2)
-    else
-      totals:Hide()
-      list:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT", 0, 2)
-    end
+    if page.totals then totals:Set(page.totals) end
+    fitList()
   end
 
   -- folded sections, by name, for every page (saved): a folded section keeps its header and hides its rows
@@ -773,7 +781,12 @@ function V.Create(parent)
     if not page then list:SetData({}) return end
     local lw, lh = list:GetWidth(), list:GetHeight()
     local width = math.max(200, (lw or 0) - 44)
-    list:SetData(expandNotes(visibleRows(page.rows), width), keepOffset)
+    local data = expandNotes(visibleRows(page.rows), width)
+    list.sticky = nil   -- the column names stay at the top while scrolling
+    for i, r in ipairs(data) do
+      if r.type == "sorthead" then list.sticky = i break end
+    end
+    list:SetData(data, keepOffset)
     -- rows whose columns were laid out at another width (or none yet): again at this one
     for _, row in ipairs(list.rows) do
       local rw = row:GetWidth()
@@ -812,8 +825,10 @@ function V.Create(parent)
         rows = { { type = "note", text = "QuestieDB has nothing under this ID." } }, shape = { kind = kind } }
       if kind == "item" then page.shape = nil end
     end
-    local priced = pricePanel:SetItem(page.kind == "item" and page.id or nil)
-    list:SetPoint("TOPLEFT", priced and pricePanel or head, "BOTTOMLEFT", 0, priced and -2 or -6)
+    priced = pricePanel:SetItem(page.kind == "item" and page.id or nil) and true or false
+    local above = priced and pricePanel or head
+    list:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, priced and -2 or -6)
+    list:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, priced and -2 or -6)
     render(keepOffset)
     ns.Fire("PAGE_CHANGED", kind, id)
 
@@ -907,8 +922,9 @@ function V.Create(parent)
     C_Timer.After(0.25, function() if page and f:IsVisible() then render(true) end end)
   end)
   f:SetScript("OnSizeChanged", function()
-    if page then render(true) end
+    if page then render(true) else fitList() end
   end)
+  pricePanel:HookScript("OnSizeChanged", function() fitList() end)   -- folded or opened
   ns.Listen("RELAYOUT", function()
     if page then render(true) end
   end)

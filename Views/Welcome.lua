@@ -102,6 +102,7 @@ function W.ShowLink(links, title)
   f.title:SetText(title or ns.NAME)
   f:SetHeight(42 + #links * ROW + 10)
   f.box = f.rows[1].box
+  f:SetFrameStrata(ns.UI.PopupStrata())   -- above the window, whichever layer it is on (it shares the map's)
   f:Show()
   f.rows[1].box:SetFocus()
   f.rows[1].box:HighlightText()

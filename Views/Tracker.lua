@@ -340,6 +340,7 @@ function GP.Toggle(anchor, itemID)
   pop.remove:SetShown(g ~= nil)
   pop:ClearAllPoints()
   pop:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -6)
+  pop:SetFrameStrata(ns.UI.PopupStrata())   -- above the window, whichever layer it is on (it shares the map's)
   pop:Show()
   pop.box:SetFocus()
 end

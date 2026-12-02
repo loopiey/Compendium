@@ -450,6 +450,7 @@ function M.Show(kind, id, quiet)
   end
   if m then WorldMapFrame:SetMapID(m) end
   M.Refresh()
+  ns.UI.BehindMap()   -- the map in front of TOF, even when it was open already
   return true
 end
 

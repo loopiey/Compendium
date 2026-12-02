@@ -159,12 +159,68 @@ local function build()
   end)
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- TOF and the world map: one layer while the map is open, so whichever was clicked last is in front (the window raises
+-- itself when clicked; a click on the map puts it behind). Only TOF's own frame changes; the map is never touched.
+---------------------------------------------------------------------------------------------------------------------
+local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
+local WIN_STRATA = "HIGH"
+
+local function mapOpen() return WorldMapFrame ~= nil and WorldMapFrame:IsShown() end
+
+-- the layer for TOF's popups: one above the window's
+function UI.PopupStrata()
+  local cur = win and win:GetFrameStrata() or WIN_STRATA
+  for i, s in ipairs(STRATA) do
+    if s == cur then return STRATA[math.min(i + 1, #STRATA - 1)] end
+  end
+  return "DIALOG"
+end
+
+local function matchMap()
+  if not win then return end
+  local want = mapOpen() and WorldMapFrame:GetFrameStrata() or WIN_STRATA
+  if want == "TOOLTIP" then want = "FULLSCREEN_DIALOG" end
+  if win:GetFrameStrata() ~= want then win:SetFrameStrata(want) end
+end
+
+-- the map in front of TOF (it just opened, or was clicked)
+function UI.BehindMap()
+  if not (win and win:IsShown() and mapOpen()) then return end
+  matchMap()
+  win:Lower()
+end
+
+-- is this frame the map or a part of it?
+local function onMap(frame)
+  local hops = 0
+  while frame and hops < 30 do
+    if frame == WorldMapFrame then return true end
+    frame = frame.GetParent and frame:GetParent() or nil
+    hops = hops + 1
+  end
+  return false
+end
+
+ns.Listen("LOADED", function()
+  if not WorldMapFrame then return end
+  WorldMapFrame:HookScript("OnShow", function() UI.BehindMap() end)
+  WorldMapFrame:HookScript("OnHide", function() matchMap() end)
+  -- a click on the map while both are open: the map comes in front
+  pcall(ns.On, "GLOBAL_MOUSE_DOWN", function()
+    if not (win and win:IsShown() and mapOpen()) then return end
+    local focus
+    if GetMouseFoci then focus = GetMouseFoci()[1] elseif GetMouseFocus then focus = GetMouseFocus() end
+    if focus and onMap(focus) then win:Lower() end
+  end)
+end)
+
 local function ready()
   if ns.disabled then
     ns.Print("is disabled: " .. tostring(ns.disabled))
     return false
   end
-  if not win then build() end
+  if not win then build(); matchMap() end
   return true
 end
 

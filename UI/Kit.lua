@@ -440,8 +440,12 @@ function K.List(parent, rowHeight, factory, update)
     end
     local maxOff = maxOffset()
     if self.offset > maxOff then self.offset = maxOff end
+    -- list.sticky: the index of a row (column names) that stays at the top once scrolled past
+    local pin = self.sticky
+    local pinned = pin ~= nil and self.data[pin] ~= nil and self.offset >= pin
     for i, row in ipairs(self.rows) do
       local idx = self.offset + i
+      if pinned and i == 1 then idx = pin end
       local item = self.data[idx]
       if item and i <= n then
         row.index, row.item = idx, item

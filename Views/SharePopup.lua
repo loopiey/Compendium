@@ -124,6 +124,7 @@ function SP.Toggle(anchor, kind, id)
   for _, chip in ipairs(pop.chips) do chip:SetScript("OnClick", onChip) end
   pop:ClearAllPoints()
   pop:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -6)
+  pop:SetFrameStrata(ns.UI.PopupStrata())   -- above the window, whichever layer it is on (it shares the map's)
   pop:Show()
   refresh()
 end
