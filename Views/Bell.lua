@@ -12,6 +12,8 @@ ns.Bell = B
 local SIZE, BADGE = 34, 16
 local MASK_ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local ICONS = ns.PATH .. "Media\\Icons\\"
+local BELL_ICON = "Interface\\Icons\\INV_Misc_Bell_01"
+local BELL_LIT = { 1, 0.78, 0.35 }   -- the grey bell tinted gold when there is something
 
 local bell
 
@@ -75,9 +77,14 @@ local function build()
   f.ring:SetTexture(ICONS .. "ring")
   f.ring:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
   f.icon = f:CreateTexture(nil, "ARTWORK")
-  f.icon:SetSize(SIZE * 0.6, SIZE * 0.6)
+  f.icon:SetSize(SIZE - 6, SIZE - 6)
   f.icon:SetPoint("CENTER", 0, 0)
-  f.icon:SetTexture(ICONS .. "bell")
+  f.icon:SetTexture(BELL_ICON)
+  f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  local im = f:CreateMaskTexture()
+  im:SetTexture(MASK_ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  im:SetAllPoints(f.icon)
+  f.icon:AddMaskTexture(im)
 
   -- the count: a red disk on the edge, with a dark rim so it reads on any background
   local badge = CreateFrame("Frame", nil, f)
@@ -134,8 +141,14 @@ function B.Refresh()
     bell.badge.rim:SetSize(w + 2, BADGE + 2)
     bell.badge.dot:SetSize(w, BADGE)
   end
-  bell.icon:SetDesaturated(n == 0)       -- nothing now: a quiet grey bell
-  bell.icon:SetAlpha(n == 0 and 0.7 or 1)
+  -- the icon is grey: left grey when there is nothing, warmed to gold when there is
+  if n == 0 then
+    bell.icon:SetVertexColor(1, 1, 1)
+    bell.icon:SetAlpha(0.75)
+  else
+    bell.icon:SetVertexColor(BELL_LIT[1], BELL_LIT[2], BELL_LIT[3])
+    bell.icon:SetAlpha(1)
+  end
   bell:Show()
   if GameTooltip:IsOwned(bell) then tooltip(bell) end
 end
