@@ -215,7 +215,7 @@ end
 -- gold on every character
 function CH.TotalMoney()
   local sum = 0
-  for _, c in ipairs(ns.Inventory.Characters()) do sum = sum + (c.record.money or 0) end
+  for _, c in ipairs(ns.Inventory.Characters()) do sum = sum + (c.record.money or 0) + (c.record.mailMoney or 0) end
   return sum
 end
 

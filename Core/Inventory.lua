@@ -144,11 +144,12 @@ INV.BagIDs, INV.BankIDs = bagIDs, bankIDs
 local BANK_FORMAT = 3
 
 local function readMail()
-  local out, soonest = {}, nil
+  local out, soonest, money = {}, nil, 0
   local n = GetInboxNumItems and GetInboxNumItems() or 0
-  if type(n) ~= "number" or not U.Readable(n) then return out end
+  if type(n) ~= "number" or not U.Readable(n) then return out, nil, 0 end
   for i = 1, n do
-    local daysLeft = select(7, GetInboxHeaderInfo(i))
+    local _, _, _, _, gold, _, daysLeft = GetInboxHeaderInfo(i)
+    if type(gold) == "number" and U.Readable(gold) and gold > 0 then money = money + gold end
     local any = false
     for a = 1, (ATTACHMENTS_MAX_RECEIVE or 12) do
       local _, id, _, count = GetInboxItem(i, a)
@@ -162,7 +163,7 @@ local function readMail()
       if not soonest or at < soonest then soonest = at end
     end
   end
-  return out, soonest
+  return out, soonest, money
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -189,8 +190,9 @@ end
 -- Only while the mailbox is open: once it closes the client may no longer list the mail.
 local function saveMail()
   if not me or not mailOpen then return end
-  me.mail, me.mailExpires = readMail()
+  me.mail, me.mailExpires, me.mailMoney = readMail()
   me.mailTime = time()
+  if ns.Mailbox then ns.Mailbox.Arrived(me) end   -- what was sent here is in the box now (or still on its way)
   fire()
 end
 

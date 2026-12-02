@@ -619,6 +619,20 @@ local function itemPage(id, state)
     end
   end
 
+  -- what you paid for it at the auction house
+  local bought = ns.Mailbox.Purchases(id)
+  if #bought > 0 then
+    local n, paid = 0, 0
+    for _, e in ipairs(bought) do n, paid = n + e.n, paid + e.paid end
+    section(rows, "You bought", #bought, n .. " in all · " .. R.Money(math.floor(paid / n + 0.5)) .. " each on average")
+    for i = 1, math.min(#bought, 10) do
+      local e = bought[i]
+      rows[#rows + 1] = { type = "entry", kind = "info", id = 0, name = P.PurchaseWhen(e.at), icon = ns.ICONS.prices,
+        detail = P.PurchaseDetail(e), num = R.MoneyFull(e.paid) }
+    end
+    if #bought > 10 then note(rows, ("%d more on the Prices tab, Bought."):format(#bought - 10)) end
+  end
+
   if found == 0 and not crafted and not gather then
     local at = 1
     table.insert(rows, at, { type = "section", text = "Sources" })
@@ -969,6 +983,9 @@ local function allChars(rows, chars, state)
     local bits = {}
     if rec.level then bits[#bits + 1] = "Level " .. rec.level end
     for _, s in ipairs(skillList(rec, true)) do bits[#bits + 1] = s.name .. " " .. s.rank end
+    if (rec.mailMoney or 0) > 0 then bits[#bits + 1] = R.MoneyFull(rec.mailMoney) .. " in the mail" end
+    local coming = #ns.Mailbox.Incoming(rec)
+    if coming > 0 then bits[#bits + 1] = coming == 1 and "1 mail on its way" or (coming .. " mails on their way") end
     infoRow(rows, { name = who(rec, c.name), icon = P.ClassIcon(rec.class), detail = table.concat(bits, " · "),
       num = rec.money and R.MoneyFull(rec.money) or "?", wideNum = true,
       tip = rec.seen and ("Seen " .. INV.Ago(rec.seen) .. ".") or "Not seen yet.",
@@ -1029,8 +1046,26 @@ local function oneChar(rows, rec, page)
   local bits = { who(rec, name) }
   if rec.level then bits[#bits + 1] = "Level " .. rec.level end
   if rec.money then bits[#bits + 1] = R.MoneyFull(rec.money) end
+  if (rec.mailMoney or 0) > 0 then bits[#bits + 1] = R.MoneyFull(rec.mailMoney) .. " in the mail" end
   if rec.seen then bits[#bits + 1] = "seen " .. INV.Ago(rec.seen) end
   page.subtitle = table.concat(bits, " · ")
+
+  -- sent here from your other characters, until this one opens its mailbox (counted in its mail already)
+  local coming = ns.Mailbox.Incoming(rec)
+  if #coming > 0 then
+    section(rows, "Sent to " .. name, #coming, "counted until " .. name .. " opens the mailbox")
+    for _, e in ipairs(coming) do
+      local detail = "from " .. (e.from or "?") .. " · " .. INV.Ago(e.at)
+      if e.id then
+        local entry = P.ItemEntry(e.id, nil, "x" .. e.n)
+        if entry then entry.detail = detail; rows[#rows + 1] = entry end
+      else
+        infoRow(rows, { name = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_01", detail = detail,
+          num = R.MoneyFull(e.money), wideNum = true })
+      end
+    end
+  end
+
   if not rec.seen then
     note(rows, "Log in on " .. name .. " once to fill this in.")
     return
@@ -1140,7 +1175,20 @@ end
 local PRICE_FILTERS = {
   { "all", "All" }, { "planner", "Planner" }, { "yours", "You have" },
   { "below", "Below average" }, { "above", "Above average" }, { "alerts", "Alerts" }, { "crafts", "Your crafts" },
+  { "bought", "Bought" },
 }
+
+-- a purchase as a row: what, how many at how much each, who bought it from whom, when
+local function purchaseDetail(e)
+  local rec = ns.Inventory.Get(e.who)
+  local bits = { "x" .. e.n .. " at " .. R.Money(math.floor(e.paid / math.max(e.n, 1) + 0.5)) .. " each" }
+  if rec and rec.name then bits[#bits + 1] = who(rec, rec.name) end
+  if e.seller then bits[#bits + 1] = "from " .. e.seller end
+  return table.concat(bits, " · ")
+end
+
+local function purchaseWhen(at) return date("%d %b %H:%M", at) end
+P.PurchaseDetail, P.PurchaseWhen = purchaseDetail, purchaseWhen
 
 -- What you can craft (this character's known recipes) and what it earns: the AH price of what it makes against the
 -- cheaper of vendor and AH for its materials. { id, name, named, value (sells for), cost, profit } per made item,
@@ -1241,6 +1289,27 @@ local function madeRows(page, rows, made)
   return page
 end
 
+-- what you bought at this auction house, newest first
+local function boughtRows(page, rows, market)
+  local MB = ns.Mailbox
+  local list = MB.Purchases(nil, market)
+  local day = MB.Spent(time() - 86400, market)
+  local week = MB.Spent(time() - 7 * 86400, market)
+  local ever = MB.Spent(nil, market)
+  note(rows, ("Spent: last 24 h %s · last 7 days %s · in all %s"):format(R.MoneyFull(day), R.MoneyFull(week), R.MoneyFull(ever)))
+  if #list == 0 then
+    note(rows, "Nothing yet. What you buy from now on is kept here.")
+    return page
+  end
+  section(rows, "Bought", #list, "newest first · price paid")
+  for _, e in ipairs(list) do
+    local name = priceName(e.id)
+    rows[#rows + 1] = { type = "entry", kind = "item", id = e.id, name = name or ("Item #" .. e.id), liveName = name == nil,
+      detail = purchaseDetail(e), tag = date("%d %b", e.at), num = R.MoneyFull(e.paid) }
+  end
+  return page
+end
+
 local function pricesPage(_, state)
   local PH = ns.Prices
   local page = { kind = "prices", id = 0, title = "AH prices", titleHex = "e6e8ec", rows = {}, noShare = true,
@@ -1271,7 +1340,8 @@ local function pricesPage(_, state)
   local planner, owned = plannerItems(), ownedItems()
   local list, latest = {}, nil
   local made = crafts(all)
-  local counts = { all = 0, planner = 0, yours = 0, below = 0, above = 0, alerts = 0, crafts = #made }
+  local counts = { all = 0, planner = 0, yours = 0, below = 0, above = 0, alerts = 0, crafts = #made,
+    bought = #ns.Mailbox.Purchases(nil, view) }
   local AL = ns.Alerts
   local filter = state.priceFilter or "all"
   for id, sum in pairs(all) do
@@ -1295,6 +1365,7 @@ local function pricesPage(_, state)
   rows[#rows + 1] = { type = "filter", key = "prices", value = filter, options = options,
     onPick = function(k) state.priceFilter = k end }
   if filter == "crafts" then return madeRows(page, rows, made) end
+  if filter == "bought" then return boughtRows(page, rows, view) end
   rows[#rows + 1] = { type = "sorthead", sort = P.PriceSort(), onSort = P.SetPriceSort,
     labels = { name = "ITEM", detail = "CHANGE", c1 = "7-DAY AVG", c2 = "30-DAY AVG", c3 = "MIN", c4 = "MAX", num = "NOW" },
     keys = { name = "name", detail = "change", c1 = "avg7", c2 = "avg30", c3 = "min", c4 = "max", num = "now" } }

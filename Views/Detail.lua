@@ -931,7 +931,12 @@ function V.Create(parent)
 
   -- bags change what you have; only pages with a craft tree show it
   ns.On("BAG_UPDATE_DELAYED", function() if page and (page.tree or page.kind == "bank") then f:Reload() end end)
-  ns.Listen("INVENTORY_CHANGED", function() if page and (page.tree or page.kind == "bank") then f:Reload() end end)
+  ns.Listen("INVENTORY_CHANGED", function()
+    if page and (page.tree or page.kind == "bank" or page.kind == "chars") then f:Reload() end
+  end)
+  ns.Listen("PURCHASES_CHANGED", function()
+    if page and (page.kind == "prices" or page.kind == "item") then f:Reload() end
+  end)
   ns.Listen("OPENED_CHANGED", function(box) if page and page.kind == "item" and page.id == box then f:Reload() end end)
   ns.Listen("KNOWN_CHANGED", function() if page and page.recipe then f:Reload() end end)
   ns.Listen("PRICES_READY", function() if page and page.kind == "prices" then f:Reload() end end)

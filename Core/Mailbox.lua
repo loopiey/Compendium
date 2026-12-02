@@ -1,0 +1,269 @@
+-- The mailbox, both ways:
+--   What you bought at the auction house: noted when you buy (the game's PlaceAuctionBid, hooked after it ran), kept
+--   once the game says you won it; an "Auction won" mail's invoice is read too, for bids won later. What you bought
+--   waits in your mailbox, so it counts as mail at once.
+--   Mail you send to your own characters: its items count as that character's mail at once, so the Planner and
+--   Inventory have them without logging in on it. Its next look at its mailbox replaces this with what is there.
+-- Kept in ns.db.purchases = { { id, n, paid (copper, whole stack), seller, at, market, who }, ... } oldest first, and
+-- on a character's record: incoming = { { id, n, from, at } or { money, from, at } } until it opens its mailbox.
+local _, ns = ...
+local U = ns.Util
+
+local MB = {}
+ns.Mailbox = MB
+
+local KEEP = 5000          -- purchases kept, newest
+local MAIL_DAYS = 30       -- an auction house mail lasts 30 days: when it came follows from its days left
+local SAME = 1800          -- seconds: a mail read again (or a purchase seen twice) lands within this of the first
+local TRANSIT = 3600       -- seconds: mail with items may take up to an hour to arrive
+
+local function readable(...)
+  for i = 1, select("#", ...) do
+    local v = select(i, ...)
+    if v == nil or not U.Readable(v) then return false end
+  end
+  return true
+end
+
+local function inv() return ns.Inventory end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Purchases
+---------------------------------------------------------------------------------------------------------------------
+local function purchases()
+  ns.db.purchases = ns.db.purchases or {}
+  return ns.db.purchases
+end
+
+local function marketOf(sender)
+  if type(sender) ~= "string" then return nil end
+  if sender:find("Alliance") then return "Alliance" end
+  if sender:find("Horde") then return "Horde" end
+  return "Neutral"
+end
+
+local function isKnown(all, e)
+  for i = #all, math.max(1, #all - 500), -1 do
+    local o = all[i]
+    if o.id == e.id and o.n == e.n and o.paid == e.paid and math.abs(o.at - e.at) <= SAME
+      and (o.seller == nil or e.seller == nil or o.seller == e.seller) then
+      return true
+    end
+  end
+  return false
+end
+
+-- an item bought waits in the buyer's mailbox: count it there now
+local function intoMail(rec, id, n)
+  if not rec then return end
+  rec.mail = rec.mail or {}
+  rec.mail[id] = (rec.mail[id] or 0) + n
+end
+
+local function keep(e, toMail)
+  local all = purchases()
+  if isKnown(all, e) then return false end
+  all[#all + 1] = e
+  table.sort(all, function(a, b) return a.at < b.at end)
+  while #all > KEEP do table.remove(all, 1) end
+  if toMail then intoMail(inv().Get(), e.id, e.n) end
+  ns.Fire("PURCHASES_CHANGED")
+  ns.Fire("INVENTORY_CHANGED")
+  return true
+end
+
+-- bought, waiting for the game to say so: { name, e, at }
+local pending = {}
+
+local function onBid(listType, index, bid)
+  if not (GetAuctionItemInfo and readable(listType, index, bid)) or type(bid) ~= "number" then return end
+  local name, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID = GetAuctionItemInfo(listType, index)
+  if not readable(name, count, buyout) or type(buyout) ~= "number" or buyout <= 0 or bid < buyout then return end
+  if type(itemID) ~= "number" or not U.Readable(itemID) then
+    local link = GetAuctionItemLink and GetAuctionItemLink(listType, index)
+    itemID = U.Readable(link) and type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+  end
+  if not itemID then return end
+  local PH = ns.Prices
+  pending[#pending + 1] = { name = name, at = time(), e = { id = itemID, n = (type(count) == "number" and count > 0) and count or 1,
+    paid = bid, seller = (type(owner) == "string" and U.Readable(owner) and owner ~= "") and owner or nil, at = time(),
+    market = PH and PH.MarketHere and PH.MarketHere() or nil, who = inv().me } }
+end
+
+-- "You won an auction for %s": the buy went through
+local wonPattern
+local function onSystem(_, msg)
+  if type(msg) ~= "string" or not U.Readable(msg) or #pending == 0 then return end
+  if not wonPattern then
+    local fmt = ERR_AUCTION_WON_S or "You won an auction for %s"
+    local escaped = fmt:gsub("[%%%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")   -- "%s" is now "%%s"
+    wonPattern = "^" .. escaped:gsub("%%%%s", "(.+)") .. "$"
+  end
+  local name = msg:match(wonPattern)
+  if not name then return end
+  local now = time()
+  for i, p in ipairs(pending) do
+    if p.name == name and now - p.at <= 120 then
+      table.remove(pending, i)
+      keep(p.e, true)
+      return
+    end
+  end
+end
+
+-- "Auction won" mails: their invoice (a bid won after you left the auction house, or anything the hook missed)
+local function readInvoices()
+  if not (GetInboxNumItems and GetInboxInvoiceInfo and GetInboxHeaderInfo) then return end
+  local n = GetInboxNumItems()
+  if type(n) ~= "number" or not U.Readable(n) then return end
+  local now = time()
+  for i = 1, n do
+    local ok, kind, _, seller, bid = pcall(GetInboxInvoiceInfo, i)
+    if ok and readable(kind, bid) and kind == "buyer" and type(bid) == "number" and bid > 0 then
+      local _, _, sender, _, _, _, daysLeft = GetInboxHeaderInfo(i)
+      local _, id, _, count = GetInboxItem(i, 1)
+      if readable(id, count, daysLeft) and type(id) == "number" and type(count) == "number" and type(daysLeft) == "number" then
+        keep({ id = id, n = count, paid = bid, seller = (type(seller) == "string" and U.Readable(seller)) and seller or nil,
+          at = math.floor(now - (MAIL_DAYS - daysLeft) * 86400), market = marketOf(U.Readable(sender) and sender or nil),
+          who = inv().me }, false)   -- read from the mailbox itself: already counted there
+      end
+    end
+  end
+end
+
+-- newest first; id: only that item's; market: only that auction house's
+function MB.Purchases(id, market)
+  local out = {}
+  local all = ns.db and ns.db.purchases or {}
+  for i = #all, 1, -1 do
+    local e = all[i]
+    if (not id or e.id == id) and (not market or e.market == nil or e.market == market) then out[#out + 1] = e end
+  end
+  return out
+end
+
+-- copper spent since a time (nil: ever)
+function MB.Spent(since, market)
+  local sum, count = 0, 0
+  for _, e in ipairs(MB.Purchases(nil, market)) do
+    if not since or e.at >= since then sum, count = sum + e.paid, count + 1 end
+  end
+  return sum, count
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Mail to your own characters
+---------------------------------------------------------------------------------------------------------------------
+local function letters(s) return (s:lower():gsub("[^%a]", "")) end
+
+-- the account's character a mail goes to (not this one), or nil: "Loopie Blinks", "loopieblinks", or a first name
+-- only one of them has
+function MB.FindCharacter(recipient)
+  if type(recipient) ~= "string" or not U.Readable(recipient) or recipient == "" then return nil end
+  local want = letters(recipient)
+  local first = letters(recipient:match("^[^%s%-]+") or recipient)
+  local byFirst, firstCount
+  firstCount = 0
+  for k, rec in pairs(ns.db and ns.db.inventory or {}) do
+    if k ~= inv().me and rec.name then
+      if letters(rec.name) == want then return k, rec end
+      if letters(rec.name:match("^%S+") or rec.name) == first then byFirst, firstCount = k, firstCount + 1 end
+    end
+  end
+  if firstCount == 1 then return byFirst, ns.db.inventory[byFirst] end
+  return nil
+end
+
+local sending   -- what SendMail was called with, until the game says it went
+
+local function onSendMail(recipient)
+  sending = nil
+  local key = MB.FindCharacter(recipient)
+  if not key then return end
+  local items = {}
+  for a = 1, (ATTACHMENTS_MAX_SEND or 12) do
+    local _, id, _, count = GetSendMailItem(a)
+    if type(id) ~= "number" and GetSendMailItemLink then
+      local link = GetSendMailItemLink(a)
+      id = (type(link) == "string" and U.Readable(link)) and tonumber(link:match("item:(%d+)")) or nil
+    end
+    if readable(id, count) and type(id) == "number" and type(count) == "number" and count > 0 then
+      items[#items + 1] = { id = id, n = count }
+    end
+  end
+  local money = GetSendMailMoney and GetSendMailMoney()
+  money = (readable(money) and type(money) == "number" and money > 0) and money or nil
+  if #items == 0 and not money then return end
+  sending = { key = key, items = items, money = money }
+end
+
+local function onSent()
+  local s = sending
+  sending = nil
+  if not s then return end
+  local rec = ns.db.inventory[s.key]
+  if not rec then return end
+  local me = inv().Get()
+  local from, now = me and me.name or "?", time()
+  rec.incoming = rec.incoming or {}
+  for _, it in ipairs(s.items) do
+    rec.incoming[#rec.incoming + 1] = { id = it.id, n = it.n, from = from, at = now }
+    intoMail(rec, it.id, it.n)
+  end
+  if s.money then
+    rec.incoming[#rec.incoming + 1] = { money = s.money, from = from, at = now }
+    rec.mailMoney = (rec.mailMoney or 0) + s.money
+  end
+  ns.Fire("INVENTORY_CHANGED")
+end
+
+-- This character's mailbox was just read (Core/Inventory.lua): what was sent to it is in there now. Mail under an hour
+-- old may still be on its way: what the box doesn't hold yet stays counted.
+function MB.Arrived(rec)
+  if not (rec and rec.incoming) then return end
+  local now, still = time(), {}
+  local inBox = {}
+  for id, n in pairs(rec.mail or {}) do inBox[id] = n end
+  for _, e in ipairs(rec.incoming) do
+    if now - e.at < TRANSIT then
+      if e.id then
+        local have = inBox[e.id] or 0
+        if have >= e.n then inBox[e.id] = have - e.n else
+          still[#still + 1] = e
+          rec.mail[e.id] = (rec.mail[e.id] or 0) + (e.n - have)
+          inBox[e.id] = 0
+        end
+      elseif e.money then
+        still[#still + 1] = e   -- money can't be told apart: it stays counted until the hour is up
+        rec.mailMoney = (rec.mailMoney or 0) + e.money
+      end
+    end
+  end
+  rec.incoming = #still > 0 and still or nil
+end
+
+-- what was sent to a character and not seen in its mailbox yet, newest first
+function MB.Incoming(rec)
+  local out = {}
+  for i = #(rec and rec.incoming or {}), 1, -1 do out[#out + 1] = rec.incoming[i] end
+  return out
+end
+
+ns.Listen("LOADED", function()
+  -- sent mail comes back after 30 days: drop what is that old
+  local cutoff = time() - MAIL_DAYS * 86400
+  for _, rec in pairs(ns.db.inventory or {}) do
+    if rec.incoming then
+      local keepList = {}
+      for _, e in ipairs(rec.incoming) do if e.at > cutoff then keepList[#keepList + 1] = e end end
+      rec.incoming = #keepList > 0 and keepList or nil
+    end
+  end
+  if PlaceAuctionBid then hooksecurefunc("PlaceAuctionBid", onBid) end
+  if SendMail then hooksecurefunc("SendMail", onSendMail) end
+  ns.On("CHAT_MSG_SYSTEM", onSystem)
+  ns.On("MAIL_SEND_SUCCESS", onSent)
+  ns.On("MAIL_FAILED", function() sending = nil end)
+  ns.On("MAIL_INBOX_UPDATE", readInvoices)
+  ns.On("AUCTION_HOUSE_CLOSED", function() pending = {} end)
+end)

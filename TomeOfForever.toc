@@ -28,6 +28,7 @@ Data\Recipes.lua
 Data\Wings.lua
 Core\Recipes.lua
 Core\Inventory.lua
+Core\Mailbox.lua
 Core\Opened.lua
 Core\Prices.lua
 Core\Cooldowns.lua
