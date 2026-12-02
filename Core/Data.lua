@@ -237,11 +237,53 @@ end
 local ITEM_FIELDS = { "npcDrops", "objectDrops", "itemDrops", "startQuest", "questRewards", "vendors", "relatedQuests",
   "teachesSpell", "itemLevel", "requiredLevel", "class", "subClass" }
 
+-- Raids: none is out on Forever yet, so what drops in them is left out everywhere (item pages, the Planner, map
+-- pins, tooltips, chat shares). Molten Core, Onyxia's Lair, Blackwing Lair, Zul'Gurub, both Ahn'Qiraj, Naxxramas.
+D.RAIDS = { [2717] = true, [2159] = true, [2677] = true, [1977] = true, [3429] = true, [3428] = true, [3456] = true,
+  [10040] = true, [10041] = true, [10062] = true, [10063] = true, [10064] = true, [10065] = true, [10066] = true }  -- (and the areas QuestieDB gives AQ40's and Naxxramas's wings)
+
+local inRaid = { npc = {}, object = {} }
+function D.InRaid(kind, id)
+  local seen = inRaid[kind]
+  local r = seen and seen[id]
+  if r == nil then
+    -- its zone, else where it stands: every spawn in a raid
+    local z = D.Get(kind, id, "zoneID")
+    if type(z) == "number" and z > 0 then
+      r = D.RAIDS[z] == true
+    else
+      local spawns, any = D.Get(kind, id, "spawns"), false
+      r = type(spawns) == "table"
+      for area in pairs(type(spawns) == "table" and spawns or {}) do
+        any = true
+        if not D.RAIDS[area] then r = false break end
+      end
+      r = r and any
+    end
+    if seen then seen[id] = r end
+  end
+  return r
+end
+
+-- a list without what is in a raid (the same list when nothing is)
+local function outsideRaids(list, kind)
+  if type(list) ~= "table" then return list end
+  local out
+  for i, id in ipairs(list) do
+    if D.InRaid(kind, id) then
+      if not out then out = {}; for k = 1, i - 1 do out[k] = list[k] end end
+    elseif out then
+      out[#out + 1] = id
+    end
+  end
+  return out or list
+end
+
 function D.Item(id)
   local v = DB.item and DB.item.GetAll(id, ITEM_FIELDS)
   local info = { id = id, name = D.Name("item", id) }
   if v then
-    info.npcDrops, info.objectDrops, info.itemDrops = v[1], v[2], v[3]
+    info.npcDrops, info.objectDrops, info.itemDrops = outsideRaids(v[1], "npc"), outsideRaids(v[2], "object"), v[3]
     info.startQuest, info.questRewards, info.vendors, info.relatedQuests = v[4], v[5], v[6], v[7]
     info.teachesSpell, info.itemLevel, info.requiredLevel, info.class, info.subClass = v[8], v[9], v[10], v[11], v[12]
     info.known = true

@@ -343,6 +343,26 @@ function PL.Build()
   end
   local fees = 0
 
+  -- a tree's lines onto the list: crafted reagents you make (and their own reagents), and the rest
+  local function walk(node, acc)
+    for _, c in ipairs(node.children) do
+      if c.recipe and c.open then
+        local r = row(c.item, true)
+        r.need, r.have, r.lack = r.need + c.need, r.have + c.have, r.lack + c.lack
+        r.crafts = r.crafts + (c.crafts or 0)
+        r.recipe = c.recipe
+        needMachine(c.recipe)
+        if not acc.seen[c.item] then acc.seen[c.item] = true; acc.crafted = acc.crafted + 1 end
+        walk(c, acc)
+      else
+        local r = row(c.item, false)
+        r.need, r.have, r.lack = r.need + c.need, r.have + c.have, r.lack + c.lack
+        if not acc.seen[c.item] then acc.seen[c.item] = true; acc.reagents = acc.reagents + 1 end
+        acc.leafNeed, acc.leafHave = acc.leafNeed + c.need, acc.leafHave + c.have
+      end
+    end
+  end
+
   local goals = {}
   for _, g in ipairs(G.List()) do
     if g.kind == "item" then
@@ -360,26 +380,10 @@ function PL.Build()
           info.fee = g.fee * math.ceil(info.left / math.max(rec.out[2] or 1, 1))
           fees = fees + info.fee
         end
-        local seen = {}
-        local function walk(node)
-          for _, c in ipairs(node.children) do
-            if c.recipe and c.open then
-              local r = row(c.item, true)
-              r.need, r.have, r.lack = r.need + c.need, r.have + c.have, r.lack + c.lack
-              r.crafts = r.crafts + (c.crafts or 0)
-              r.recipe = c.recipe
-              needMachine(c.recipe)
-              if not seen[c.item] then seen[c.item] = true; info.crafted = info.crafted + 1 end
-              walk(c)
-            else
-              local r = row(c.item, false)
-              r.need, r.have, r.lack = r.need + c.need, r.have + c.have, r.lack + c.lack
-              if not seen[c.item] then seen[c.item] = true; info.reagents = info.reagents + 1 end
-              leafNeed, leafHave = leafNeed + c.need, leafHave + c.have
-            end
-          end
-        end
-        walk(root)
+        local acc = { seen = {}, crafted = 0, reagents = 0, leafNeed = 0, leafHave = 0 }
+        walk(root, acc)
+        info.crafted, info.reagents = acc.crafted, acc.reagents
+        leafNeed, leafHave = acc.leafNeed, acc.leafHave
       elseif info.left > 0 then
         -- not crafted (or crafting is the second way): the goal item itself is on the list
         if pool[g.id] == nil then pool[g.id] = have end
@@ -397,14 +401,28 @@ function PL.Build()
     end
   end
 
-  -- a machine a craft needs: one, unless you have one already
-  for m, rid in pairs(machinesNeeded) do
-    local r = row(m, false)
+  -- a machine a craft needs: one, unless you have one already. You make it yourself (you know its recipe): its
+  -- reagents go on the list too. (A machine's own recipe needing a machine is not followed.)
+  local machineList = {}
+  for m, rid in pairs(machinesNeeded) do machineList[#machineList + 1] = { m = m, rid = rid } end
+  table.sort(machineList, function(a, b) return a.m < b.m end)
+  for _, e in ipairs(machineList) do
+    local m = e.m
     if pool[m] == nil then pool[m] = R.Have(m) end
     local got = math.min(pool[m], 1)
     pool[m] = pool[m] - got
+    local mr = R.For(m) and R.For(m)[1]
+    local craft, why = false, nil
+    if got < 1 and mr then craft, why = PL.CraftChoice(m, mr) end
+    local r = row(m, craft and true or false)
     r.need, r.have, r.lack = r.need + 1, r.have + got, r.lack + (1 - got)
-    r.machineFor = rid
+    r.machineFor = e.rid
+    if craft then
+      decisions[m] = { craft = true, why = why, recipe = mr }
+      r.recipe, r.crafts = mr, r.crafts + 1
+      local mroot = R.Tree(m, 1, decide, mr, pool)
+      walk(mroot, { seen = {}, crafted = 0, reagents = 0, leafNeed = 0, leafHave = 0 })
+    end
   end
 
   -- verdicts
@@ -419,6 +437,10 @@ function PL.Build()
       local rec = R.Get(r.recipe)
       r.group, r.skill = "craft", R.SkillName(rec.skill)
       local parts = { d and d.why or "craft it" }
+      if r.machineFor then
+        local mrec = R.Get(r.machineFor)
+        table.insert(parts, 1, "needed to craft " .. ((mrec and mrec.name) or "it"))
+      end
       if rec.cd and r.crafts > 1 then
         parts[#parts + 1] = ("cooldown: plan %d crafts"):format(r.crafts)
       else

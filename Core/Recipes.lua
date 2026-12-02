@@ -126,36 +126,47 @@ function R.Scanned(skill)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
--- Machines: Forever's camp workstations that some high recipes need nearby (Hide of the Wild: a Sewing Machine).
--- One per profession. Which recipe needs one: learned from the game (the profession window's requirements, the
--- recipe's tooltip) or set on the item page; ns.db.machines[recipeID] = the machine's itemID, or false for none.
+-- Machines: Forever's camp workstations that some recipes need nearby (Hide of the Wild: a Sewing Machine). Each
+-- profession's, from 125-140 and 300 (the camp objects that only help, like the Rock Garden, are not here). Which
+-- recipe needs one: learned from the game (the profession window's requirements, the recipe's tooltip) or set on
+-- the item page; ns.db.machines[recipeID] = the machine's itemID, or false for none. Each machine is crafted
+-- (TOF's recipe data has them all).
 ---------------------------------------------------------------------------------------------------------------------
 R.MACHINES = {
-  [165] = 279945,   -- Leatherworking: Sewing Machine
-  [197] = 279959,   -- Tailoring: Loom
-  [164] = 279955,   -- Blacksmithing: Master Forge
-  [186] = 279952,   -- Mining: Molten Foundry
-  [171] = 279990,   -- Alchemy: Alchemy Laboratory
-  [333] = 279987,   -- Enchanting: Arcane Forge
+  [171] = { 279970, 279990 },   -- Alchemy: Fermenter, Alchemy Laboratory
+  [164] = { 279988, 279955 },   -- Blacksmithing: Anvil, Master Forge
+  [165] = { 279941, 279945 },   -- Leatherworking: Tanning Rack, Sewing Machine
+  [197] = { 279943, 279959 },   -- Tailoring: Spinning Wheel, Loom
+  [333] = { 279987 },           -- Enchanting: Arcane Forge
+  [202] = { 279989 },           -- Engineering: Anarchist's Workbench
+  [186] = { 279952 },           -- Mining: Molten Foundry
+  [185] = { 279982 },           -- Cooking: Iron Oven
+  [129] = { 279951 },           -- First Aid: Plague Doctor's Laboratory
 }
 R.MACHINE_NAMES = {
-  [279945] = "Sewing Machine", [279959] = "Loom", [279955] = "Master Forge", [279952] = "Molten Foundry",
-  [279990] = "Alchemy Laboratory", [279987] = "Arcane Forge",
+  [279970] = "Fermenter", [279990] = "Alchemy Laboratory", [279988] = "Anvil", [279955] = "Master Forge",
+  [279941] = "Tanning Rack", [279945] = "Sewing Machine", [279943] = "Spinning Wheel", [279959] = "Loom",
+  [279987] = "Arcane Forge", [279989] = "Anarchist's Workbench", [279952] = "Molten Foundry", [279982] = "Iron Oven",
+  [279951] = "Plague Doctor's Laboratory",
 }
+local MACHINE_SKILL = {}
+for skill, ids in pairs(R.MACHINES) do for _, id in ipairs(ids) do MACHINE_SKILL[id] = skill end end
 
+-- the machines of a profession (a list), or nil
 function R.MachineFor(skill) return R.MACHINES[skill] end
+function R.IsMachine(itemID) return MACHINE_SKILL[itemID] ~= nil end
 
 local function machines()
   ns.db.machines = ns.db.machines or {}
   return ns.db.machines
 end
 
--- a machine's name in a line of text (not in the recipe that makes the machine)
+-- one of the recipe's profession's machines named in a line of text (not in the recipe that makes the machine)
 local function machineIn(text, rid)
   if type(text) ~= "string" or not U.Readable(text) then return nil end
   local rec = R.Get(rid)
-  for id, name in pairs(R.MACHINE_NAMES) do
-    if text:find(name, 1, true) and not (rec and rec.out and rec.out[1] == id) then return id end
+  for _, id in ipairs((rec and R.MACHINES[rec.skill]) or {}) do
+    if text:find(R.MACHINE_NAMES[id], 1, true) and not (rec.out and rec.out[1] == id) then return id end
   end
 end
 
@@ -192,20 +203,21 @@ function R.Machine(rid)
   return machines()[rid] or nil
 end
 
--- "yes", "no" (you or the game said so) or "unknown"
+-- the machine's itemID as a string, "none" (you said so) or "unknown"
 function R.MachineState(rid)
   R.Machine(rid)
   local m = ns.db and machines()[rid]
-  if m == false then return "no" end
-  return m and "yes" or "unknown"
+  if m == false then return "none" end
+  return m and tostring(m) or "unknown"
 end
 
--- v: "yes", "no" or "unknown"
+-- v: a machine's itemID (number or string), "none" or "unknown"
 function R.SetMachine(rid, v)
   local rec = R.Get(rid)
   if not rec then return end
-  if v == "yes" then machines()[rid] = R.MACHINES[rec.skill]
-  elseif v == "no" then machines()[rid] = false
+  local id = tonumber(v)
+  if id and MACHINE_SKILL[id] == rec.skill then machines()[rid] = id
+  elseif v == "none" then machines()[rid] = false
   else machines()[rid] = nil; tipRead[rid] = true end
   ns.Fire("PLAN_CHANGED")
 end
@@ -420,7 +432,7 @@ end
   pool: what is left of each item's Have, shared between several trees (the Planner's goals); fresh when nil.
   showCovered(node) -> bool: an open reagent you already have enough of still shows its recipe (the item page, when
   you open it yourself). Those reagents are covered = true: greyed, nothing lacks, and they stay out of totals. ]]
-function R.Tree(itemID, count, expand, recipeID, pool, showCovered)
+function R.Tree(itemID, count, expand, recipeID, pool, showCovered, extras)
   pool = pool or {}
   local function take(item, n)
     if pool[item] == nil then pool[item] = R.Have(item) end
@@ -461,6 +473,13 @@ function R.Tree(itemID, count, expand, recipeID, pool, showCovered)
         path[item] = true
         for _, r in ipairs(rec.reagents) do
           node.children[#node.children + 1] = build(r[1], r[2] * node.crafts, depth + 1, path, node)
+        end
+        if depth == 0 then
+          for _, x in ipairs(extras or {}) do
+            local c = build(x[1], x[2], 1, path, node)
+            c.machine = R.IsMachine(x[1]) or nil
+            node.children[#node.children + 1] = c
+          end
         end
         path[item] = nil
       elseif open and node.lack == 0 and showCovered and showCovered(node) then

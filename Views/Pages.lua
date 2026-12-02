@@ -305,11 +305,13 @@ local function craftRows(page, rows, id, state)
   local skill = R.SkillName(rec.skill) or "?"
   page.craftLine = rec.rank and (skill .. " " .. rec.rank) or skill
 
-  local root = R.Tree(id, 1, function(node, parent)
+  local function expand(node, parent)
     local o = state.open[node.key]
     if o ~= nil then return o end
     return R.ExpandByDefault(parent.skill, node.recipe)
-  end, rid, nil, function(node) return state.open[node.key] == true end)
+  end
+  local function showCovered(node) return state.open[node.key] == true end
+  local root = R.Tree(id, 1, expand, rid, nil, showCovered)
   page.tree = root
 
   section(rows, "Crafted from", nil, "click a reagent to open it · the arrow opens its own recipe")
@@ -356,19 +358,23 @@ local function craftRows(page, rows, id, state)
     local e = P.ItemEntry(pat, P.RecipeWord(pat))
     if e then rows[#rows + 1] = e end
   end
-  -- (asked from 250 up, where the machine recipes are; below only when you or the game said so)
-  local mid = R.MachineFor(rec.skill)
-  if mid and ((rec.rank or 0) >= 250 or R.MachineState(rid) ~= "unknown") then
-    local mname = R.MACHINE_NAMES[mid]
-    rows[#rows + 1] = { type = "filter", key = "setting", label = "Needs a " .. mname, value = R.MachineState(rid),
-      options = { { key = "yes", label = "Yes" }, { key = "no", label = "No" }, { key = "unknown", label = "Not known" } },
-      onPick = function(v) R.SetMachine(rid, v) end }
+  -- the machine it needs: asked from 125 up (the first machines, a Tanning Rack, are learned there), below only when
+  -- you or the game said so. Picked: the machine under it, with its own reagents behind the arrow.
+  local mids = R.MachineFor(rec.skill)
+  local isMachine = R.IsMachine(id)
+  if mids and not isMachine and ((rec.rank or 0) >= 125 or R.MachineState(rid) ~= "unknown") then
+    local options = { { key = "none", label = "None" } }
+    for _, m in ipairs(mids) do options[#options + 1] = { key = tostring(m), label = R.MACHINE_NAMES[m] } end
+    options[#options + 1] = { key = "unknown", label = "Not known" }
+    rows[#rows + 1] = { type = "filter", key = "setting", label = "Needs a machine", value = R.MachineState(rid),
+      options = options, onPick = function(v) R.SetMachine(rid, v) end }
     if machine then
-      local price = R.BuyPrice(machine)
-      local have = R.Have(machine)
-      rows[#rows + 1] = { type = "entry", kind = "item", id = machine, name = R.ItemName(machine) or clientName(machine) or mname,
-        liveName = R.ItemName(machine) == nil, detail = have > 0 and ("you have " .. have) or "in the totals",
-        num = price and R.Money(price) or nil, tag = "Machine" }
+      local wrap = R.Tree(id, 1, expand, rid, nil, showCovered, { { machine, 1 } })
+      local node = wrap.children[#wrap.children]
+      if node and node.item == machine then
+        rows[#rows + 1] = { type = "treehead" }
+        treeRows(rows, { children = { node } })
+      end
     end
   end
 

@@ -14,6 +14,7 @@ local ARROWS = ns.PATH .. "Media\\Icons\\"
 local SORT_UP = "  |T" .. ARROWS .. "sortUp:9:9:0:0:64:64:0:64:0:64:224:180:76|t"
 local SORT_DOWN = "  |T" .. ARROWS .. "sortDown:9:9:0:0:64:64:0:64:0:64:224:180:76|t"
 local INDENT = 20
+local CHEV = 28          -- the arrow's square: as tall as a row
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Rows
@@ -98,16 +99,20 @@ local function tagX(row) return PAD + AH_W + GAP + HAVE_W + GAP + tagWidth(row) 
 local function makeTreeParts(row, view)
   row.sub = T.Fill(row, C.panel)
   row.sub:Hide()
+  -- the arrow: a square as tall as the row to click (nothing drawn but the arrow, which lights up under the mouse)
   local chev = CreateFrame("Button", nil, row)
-  chev:SetSize(18, 18)
-  chev.right = K.Glyph(chev, "right", 11, C.muted)
+  chev:SetSize(CHEV, CHEV)
+  chev:SetFrameLevel(row:GetFrameLevel() + 3)
+  chev.right = K.Glyph(chev, "right", 12, C.muted)
   chev.right:SetPoint("CENTER")
-  chev.down = K.Glyph(chev, "down", 11, C.accent)
+  chev.down = K.Glyph(chev, "down", 12, C.accent)
   chev.down:SetPoint("CENTER")
   chev:SetScript("OnClick", function()
     local it = row.item
     if it and it.node and it.node.recipe then view:Toggle(it.node) end
   end)
+  chev:SetScript("OnEnter", function(self) self.right:SetColor(C.text); self.down:SetColor(C.accentHi) end)
+  chev:SetScript("OnLeave", function(self) self.right:SetColor(C.muted); self.down:SetColor(C.accent) end)
   row.chev = chev
   row.qty = T.Text(row, "mono", 12.5, C.num)
   row.qty:SetJustifyH("RIGHT")
@@ -130,7 +135,7 @@ end
 local function layoutTree(row, depth)
   local x = INDENT + (math.max(depth, 1) - 1) * 20
   row.chev:ClearAllPoints()
-  row.chev:SetPoint("LEFT", row, "LEFT", x - 3, 0)
+  row.chev:SetPoint("CENTER", row, "LEFT", x + 6, 0)   -- the arrow where it always was, the square around it
   row.qty:ClearAllPoints()
   row.qty:SetPoint("LEFT", row, "LEFT", x + 14, 0)
   local tx = tagX(row)
