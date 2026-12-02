@@ -371,7 +371,12 @@ function GP.Toggle(anchor, itemID)
   pop.fee:SetShown(crafted and true or false)
   pop.feeLabel:SetShown(crafted and true or false)
   pop.feeNote:SetShown(crafted and true or false)
-  pop.fee:SetText((g and g.fee) and R.MoneyText(g.fee) or "")
+  -- no fee set yet: what you paid for it last time, to start from
+  local last = ns.Crafting and ns.Crafting.LastFee(itemID)
+  pop.fee:SetText((g and g.fee) and R.MoneyText(g.fee) or (crafted and last and R.MoneyText(last.fee)) or "")
+  if crafted and last then
+    pop.hint:SetText(pop.hint:GetText() .. (" Last time you paid %s (%s)."):format(R.Money(last.fee), last.crafter or "?"))
+  end
   pop.hint:ClearAllPoints()
   pop.hint:SetPoint("TOPLEFT", crafted and pop.feeLabel or pop.label, "BOTTOMLEFT", 0, -14)
   pop.hint:SetPoint("RIGHT", pop, "RIGHT", -14, 0)

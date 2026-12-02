@@ -71,6 +71,7 @@ N.KINDS = {
   { key = "cooldowns", label = "Profession cooldowns ready" },
   { key = "alerts", label = "Price alerts" },
   { key = "mail", label = "Mail about to run out" },
+  { key = "requests", label = "Craft requests for your recipes" },
 }
 
 function N.On(key)
@@ -137,6 +138,16 @@ function N.List()
               or (("Mail on %s runs out in %d day%s."):format(who(rec, c.name), days, days == 1 and "" or "s")) }
         end
       end
+    end
+  end
+  -- craft requests from other TOF players for recipes you know, while you are listed as a crafter (Crafters tab)
+  if N.On("requests") and ns.Crafting and ns.Crafting.Listed() then
+    for _, q in ipairs(ns.Crafting.RequestsForMe()) do
+      local rec = R.Get(q.rid)
+      local item = rec and rec.out and rec.out[1]
+      out[#out + 1] = { icon = item and U.ItemIcon(item) or ns.ICONS.crafters, kind = "requests", tab = "crafters",
+        text = ("%s wanted by %s%s."):format((item and R.ItemName(item)) or (rec and rec.name) or "A craft", q.from,
+          (q.fee and q.fee > 0) and (", fee " .. R.Money(q.fee)) or "") }
     end
   end
   return out

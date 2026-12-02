@@ -39,6 +39,7 @@ Core\Share.lua
 Core\ChatHooks.lua
 Core\Goals.lua
 Core\Planner.lua
+Core\Crafting.lua
 Core\Pins.lua
 Core\API.lua
 
@@ -56,6 +57,7 @@ Views\Detail.lua
 Views\SharePopup.lua
 Views\Tracker.lua
 Views\Bell.lua
+Views\Crafting.lua
 Views\Planner.lua
 Views\Map.lua
 UI\MapPin.xml

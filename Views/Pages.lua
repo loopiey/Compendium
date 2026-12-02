@@ -296,6 +296,106 @@ local function clientName(id)
   return type(name) == "string" and name or nil
 end
 
+
+---------------------------------------------------------------------------------------------------------------------
+-- Crafters (Core/Crafting.lua): a crafter as a row, the item page's section, the Crafters tab
+---------------------------------------------------------------------------------------------------------------------
+local function dim(text) return U.Color(ns.Theme.C.dim.hex, text) end
+
+local function leftText(sec)
+  if sec >= 3600 then return ("%d h"):format(math.floor(sec / 3600 + 0.5)) end
+  return ("%d min"):format(math.max(1, math.floor(sec / 60 + 0.5)))
+end
+
+-- a cooldown recipe's state: "Mooncloth ready", "Mooncloth in 3 h"
+local function cooldownBits(c, only)
+  local bits = {}
+  for rid, at in pairs(c.cd or {}) do
+    if not only or rid == only then
+      local rec = R.Get(rid)
+      local name = rec and ((rec.out and R.ItemName(rec.out[1])) or rec.name) or ("recipe " .. rid)
+      local left = at - time()
+      bits[#bits + 1] = left <= 0 and (name .. " ready") or (name .. " in " .. leftText(left))
+    end
+  end
+  table.sort(bits)
+  return bits
+end
+
+-- name, professions, fee, cooldowns, note; Online (green) or when last heard; click: whisper
+function P.CrafterRow(c, rid)
+  local C = ns.Theme.C
+  local bits, profs = {}, {}
+  for skill, rank in pairs(c.profs or {}) do profs[#profs + 1] = (R.SkillName(skill) or "?") .. " " .. rank end
+  table.sort(profs)
+  if #profs > 0 then bits[#bits + 1] = table.concat(profs, ", ") end
+  bits[#bits + 1] = c.fee and ("fee " .. R.Money(c.fee)) or "no fee set"
+  for _, b in ipairs(cooldownBits(c, rid)) do bits[#bits + 1] = b end
+  if c.note then bits[#bits + 1] = "\"" .. c.note .. "\"" end
+  local online = ns.Crafting.Online(c)
+  return { type = "entry", kind = "info", id = 0, name = c.name, icon = ns.ICONS.crafters,
+    detail = table.concat(bits, " · "),
+    tag = online and "Online" or (ns.Inventory.Ago(c.seen) or ""):gsub(" ago", ""),
+    tagColor = online and { C.green[1], C.green[2], C.green[3] } or nil,
+    onClick = function() ns.Crafting.Whisper(c.whisper) end }
+end
+
+local function feeRow(e, withItem)
+  local rec = e.who and ns.Inventory.Get(e.who)
+  local bits = { "to " .. (e.crafter or "?") }
+  if rec and rec.name then bits[#bits + 1] = "paid by " .. rec.name end
+  local row = withItem and e.item and P.ItemEntry(e.item) or nil
+  if row then
+    row.detail, row.num, row.tag = table.concat(bits, " · "), R.Money(e.fee), date("%d %b", e.at)
+    return row
+  end
+  return { type = "entry", kind = "info", id = 0, name = R.Money(e.fee) .. " " .. table.concat(bits, " · "),
+    detail = date("%d %b %H:%M", e.at), icon = ns.ICONS.crafters }
+end
+P.FeeRow = feeRow
+
+-- on a crafted item's page: who can make it, asking and requests, what you paid before
+local function crafterRows(rows, id, rid)
+  local CR = ns.Crafting
+  if not CR then return end
+  local list = CR.CraftersFor(rid)
+  section(rows, "Crafters", #list, "TOF players who said they make it · click one to whisper")
+  for _, c in ipairs(list) do rows[#rows + 1] = P.CrafterRow(c, rid) end
+  local reach = CR.Reach()
+  if #reach == 0 then
+    note(rows, CR.Network() == "off" and "The crafter network is off (Crafters tab)."
+      or "Not in a guild: set the crafter network to Everyone (Crafters tab) to ask other players.")
+  else
+    local where = #reach == 2 and "your guild and the crafter channel" or (reach[1] == "guild" and "your guild" or "the crafter channel")
+    local name = R.ItemName(id) or "it"
+    rows[#rows + 1] = { type = "entry", kind = "info", id = 0, name = "Ask who can craft it", icon = ns.ICONS.search,
+      detail = dim("asks " .. where .. " · listed crafters who know it answer"),
+      onClick = function()
+        if CR.Ask(rid) then ns.Print(("asked %s who can craft %s."):format(where, name)) end
+      end }
+    local my = CR.MyRequest(rid)
+    if my then
+      rows[#rows + 1] = { type = "entry", kind = "info", id = 0, name = "Your request is open", icon = ns.ICONS.bell,
+        detail = dim("posted " .. (ns.Inventory.Ago(my.at) or "now") .. (my.fee and my.fee > 0 and (" · fee " .. R.Money(my.fee)) or "")
+          .. " · click to take it back"),
+        onClick = function() CR.CancelRequest(rid) end }
+    else
+      local g = ns.Goals.Find("item", id)
+      local fee = g and g.fee
+      rows[#rows + 1] = { type = "entry", kind = "info", id = 0, name = "Post a request", icon = ns.ICONS.bell,
+        detail = dim("listed crafters who know it see it for 2 hours" .. (fee and (" · fee " .. R.Money(fee)) or "")),
+        onClick = function()
+          if CR.Request(rid, fee) then ns.Print(("request for %s posted to %s."):format(name, where)) end
+        end }
+    end
+  end
+  local paid = CR.Fees(id)
+  if #paid > 0 then
+    section(rows, "Fees you paid", #paid)
+    for i = 1, math.min(#paid, 5) do rows[#rows + 1] = feeRow(paid[i], false) end
+  end
+end
+
 -- state: { open = { [nodeKey] = bool }, recipe = recipeID? } kept by the view for this page
 local function craftRows(page, rows, id, state)
   local rid = state.recipe or R.Pick(id)
@@ -377,6 +477,8 @@ local function craftRows(page, rows, id, state)
       end
     end
   end
+
+  if not R.Known(rid) then crafterRows(rows, id, rid) end
 
   local others = R.For(id)
   if others and #others > 1 then
@@ -1321,6 +1423,7 @@ local function madeRows(page, rows, made)
     local detail
     if e.profit then
       detail = U.Color((e.profit >= 0 and C.green or C.red).hex, R.SignedMoney(e.profit)) .. " · materials " .. R.Money(e.cost)
+      if ns.Crafting and ns.Crafting.MyFee() then detail = detail .. " · your fee " .. R.Money(ns.Crafting.MyFee()) end
     else
       detail = U.Color(C.dim.hex, "a material has no price")
     end
@@ -1663,8 +1766,91 @@ local function notifsPage()
   return page
 end
 
+-- The Crafters tab: you as a crafter, the network, requests, the crafters heard from, the fees you paid
+local function craftersPage()
+  local CR = ns.Crafting
+  local C = ns.Theme.C
+  local page = { kind = "crafters", id = 0, title = "Crafters", titleHex = "e6e8ec", rows = {}, noShare = true,
+    iconTexture = ns.ICONS.crafters }
+  local rows = page.rows
+  local reach = CR.Reach()
+  page.subtitle = "TOF players who craft for others · "
+    .. ((#reach == 0 and "network off") or (#reach == 2 and "your guild and the crafter channel")
+      or (reach[1] == "guild" and "your guild" or "the crafter channel"))
+
+  section(rows, "You as a crafter", nil, "this character")
+  choice(rows, "List me as a crafter", CR.Listed() and "on" or "off", { { "on", "On" }, { "off", "Off" } },
+    function(v) CR.SetListed(v == "on") end)
+  rows[#rows + 1] = { type = "entry", kind = "info", id = 0, name = "Your fee", icon = "Interface\\Icons\\INV_Misc_Coin_01",
+    detail = CR.MyFee() and R.Money(CR.MyFee()) or dim("not set · click to set it"),
+    onClick = function(row)
+      ns.TextPopup.Toggle(row, { title = "YOUR FEE", label = "Per craft", money = true,
+        text = CR.MyFee() and R.MoneyText(CR.MyFee()) or "", onCommit = function(v) CR.SetMyFee(v) end })
+    end }
+  rows[#rows + 1] = { type = "entry", kind = "info", id = 0, name = "Your note", icon = "Interface\\Icons\\INV_Misc_Note_01",
+    detail = CR.MyNote() or dim("not set · \"mats + tip\", \"Mooncloth daily\""),
+    onClick = function(row)
+      ns.TextPopup.Toggle(row, { title = "YOUR NOTE", label = "Note", text = CR.MyNote() or "",
+        onCommit = function(v) CR.SetMyNote(v) end })
+    end }
+  note(rows, "Listed: when a TOF player asks who can craft something you know, your TOF answers with your professions, "
+    .. "fee, note and when its cooldown is ready. Requests for your recipes come to the bell.")
+
+  section(rows, "Network")
+  choice(rows, "Ask and answer through", CR.Network(), { { "guild", "Guild" }, { "all", "Everyone" }, { "off", "Off" } },
+    function(v) CR.SetNetwork(v) end)
+  note(rows, "Everyone: TOF also joins a hidden chat channel, TOFCrafters, to reach players outside your guild.")
+  choice(rows, "Trade helper", CR.TradeHelpOn() and "on" or "off", { { "on", "Shown" }, { "off", "Off" } },
+    function(v) CR.SetTradeHelpOn(v == "on") end)
+  note(rows, "Beside the trade window: what of your plan to hand a crafter, ticked off as it goes in.")
+
+  local reqs = CR.RequestsForMe()
+  section(rows, "Requests for your recipes", #reqs, "click one to whisper")
+  if #reqs == 0 then note(rows, CR.Listed() and "None now." or "None now. While you are listed they come to the bell too.") end
+  for _, q in ipairs(reqs) do
+    local rec = R.Get(q.rid)
+    local item = rec and rec.out and rec.out[1]
+    local e = (item and P.ItemEntry(item)) or { type = "entry", kind = "info", id = 0, name = rec and rec.name or "?" }
+    local bits = { "from " .. q.from }
+    if q.fee and q.fee > 0 then bits[#bits + 1] = "fee " .. R.Money(q.fee) end
+    if q.note then bits[#bits + 1] = "\"" .. q.note .. "\"" end
+    bits[#bits + 1] = ns.Inventory.Ago(q.at)
+    e.detail, e.tag = table.concat(bits, " · "), "Request"
+    e.onClick = function() CR.Whisper(q.whisper) end
+    rows[#rows + 1] = e
+  end
+  local my = CR.MyRequests()
+  if #my > 0 then
+    section(rows, "Your requests", #my, "open for 2 hours · click one to take it back")
+    for _, q in ipairs(my) do
+      local rec = R.Get(q.rid)
+      local item = rec and rec.out and rec.out[1]
+      local e = (item and P.ItemEntry(item)) or { type = "entry", kind = "info", id = 0, name = rec and rec.name or "?" }
+      e.detail = "posted " .. (ns.Inventory.Ago(q.at) or "now") .. ((q.fee and q.fee > 0) and (" · fee " .. R.Money(q.fee)) or "")
+      e.onClick = function() CR.CancelRequest(q.rid) end
+      rows[#rows + 1] = e
+    end
+  end
+
+  local list = CR.Crafters()
+  section(rows, "Crafters", #list, "online first · click one to whisper")
+  if #reach > 0 then
+    rows[#rows + 1] = { type = "entry", kind = "info", id = 0, name = "Who's online?", icon = ns.ICONS.search,
+      detail = dim("asks listed crafters to answer"),
+      onClick = function() if CR.Who() then ns.Print("asked who's online to craft.") end end }
+  end
+  if #list == 0 then note(rows, "Nobody heard from yet. Ask on an item's page, or press Who's online.") end
+  for _, c in ipairs(list) do rows[#rows + 1] = P.CrafterRow(c) end
+
+  local paid = CR.Fees()
+  section(rows, "Fees you paid", #paid, "from trades: materials given, the item back, gold paid")
+  if #paid == 0 then note(rows, "None yet.") end
+  for i = 1, math.min(#paid, 50) do rows[#rows + 1] = feeRow(paid[i], true) end
+  return page
+end
+
 local BUILDERS = { item = itemPage, npc = npcPage, object = objectPage, quest = questPage, bank = bankPage, prices = pricesPage,
-  settings = settingsPage, chars = charsPage, notifs = notifsPage }
+  settings = settingsPage, chars = charsPage, notifs = notifsPage, crafters = craftersPage }
 
 -- state: per page view state (craft tree open/closed, chosen recipe); kept by the view
 function P.Build(kind, id, state)

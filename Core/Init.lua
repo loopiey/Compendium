@@ -20,6 +20,7 @@ ns.ICONS = {
   chars = icon("INV_Misc_Head_Human_01"),
   bell = icon("INV_Misc_Bell_01"),
   prices = icon("INV_Misc_Coin_01"),
+  crafters = icon("Trade_BlackSmithing"),
   map = icon("INV_Misc_Map_01"),
   dungeon = icon("Spell_Arcane_PortalIronForge"),
   links = icon("INV_Scroll_03"),
@@ -123,6 +124,7 @@ local function help()
   ns.Print("/db inv  your bags, bank and mail, on every character.")
   ns.Print("/db chars  the Characters tab: gold, professions, raid lockouts, attunements and reputations of every character.")
   ns.Print("/db notifs  the Notifications tab: reagents running low, cooldowns ready, price alerts. /db bell reset: the bell back beside the minimap.")
+  ns.Print("/db crafters  the Crafters tab: list yourself as a crafter, ask who crafts, requests, the fees you paid.")
   ns.Print("/db prices  the Prices tab: every item's AH price against its average, and how much is recorded.")
   ns.Print("/db settings  the Settings tab (keys: Options, Keybindings, AddOns, Tome of Forever).")
   ns.Print("/db map clear  take TOF's pins off the world map (\"Show on map\" on a page puts them there).")
@@ -178,6 +180,8 @@ local function slash(msg)
     ns.UI.ShowBank()
   elseif cmd == "chars" or cmd == "characters" or cmd == "alts" then
     ns.UI.ShowCharacters()
+  elseif cmd == "crafters" or cmd == "crafter" then
+    ns.UI.ShowTab("crafters")
   elseif cmd == "notifs" or cmd == "notifications" or cmd == "bell" then
     if (rest or ""):lower() == "reset" then   -- the bell back beside the minimap
       ns.Bell.Reset()

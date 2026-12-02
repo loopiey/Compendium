@@ -38,6 +38,7 @@ local function build()
   win.tabs:Add("bank", "Inventory", I.bank)
   win.tabs:Add("chars", "Characters", I.chars)
   win.tabs:Add("prices", "Prices", I.prices)
+  win.tabs:Add("crafters", "Crafters", I.crafters)
   win.tabs:Add("settings", "Settings", I.settings)
   -- Notifications: the bell, its name and how many (in red)
   local bellTab = win.tabs:Add("notifs", "Notifications", I.bell)
@@ -71,7 +72,7 @@ local function build()
 
   -- tabs: Search (search + page) or Planner, built the first time it opens
   -- Bank: bags, bank and mail of every character, as last seen (a page of its own, built on first open)
-  local plannerView, bankView, settingsView, pricesView, charsView, notifsView
+  local plannerView, bankView, settingsView, pricesView, charsView, notifsView, craftersView
   win.tabs.onSelect = function(key)
     win.welcome:SetShown(key == "welcome")
     local planner, bank, settings, prices = key == "planner", key == "bank", key == "settings", key == "prices"
@@ -97,6 +98,12 @@ local function build()
       pricesView:SetAllPoints(win.body)
       win.prices = pricesView
     end
+    local crafters = key == "crafters"
+    if crafters and not craftersView then
+      craftersView = ns.DetailView.Create(win.body)
+      craftersView:SetAllPoints(win.body)
+      win.crafters = craftersView
+    end
     local notifs = key == "notifs"
     if notifs and not notifsView then
       notifsView = ns.DetailView.Create(win.body)
@@ -111,6 +118,7 @@ local function build()
     if ns.SharePopup then ns.SharePopup.Hide() end
     if ns.GoalPopup then ns.GoalPopup.Hide() end
     if ns.ReagentPopup then ns.ReagentPopup.Hide() end
+    if ns.TextPopup then ns.TextPopup.Hide() end
     win.search:SetShown(key == "search")
     win.detail:SetShown(key == "search")
     if plannerView then
@@ -127,6 +135,12 @@ local function build()
       pricesView:SetShown(prices)
       if prices then
         if pricesView:IsCurrent("prices", 0) then pricesView:Reload() else pricesView:ShowPage("prices", 0) end
+      end
+    end
+    if craftersView then
+      craftersView:SetShown(crafters)
+      if crafters then
+        if craftersView:IsCurrent("crafters", 0) then craftersView:Reload() else craftersView:ShowPage("crafters", 0) end
       end
     end
     if notifsView then
